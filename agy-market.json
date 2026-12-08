@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "pluginRoot": ".",
+  "categories": ["ui-themes"],
+  "tags": ["gemini", "cat", "mascot", "animation", "claude-studio"],
+  "preservePaths": ["config.json"]
+}
