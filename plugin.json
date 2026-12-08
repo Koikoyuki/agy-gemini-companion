@@ -2,7 +2,7 @@
   "name": "agy-gemini-companion",
   "displayName": "Claude studio猫猫美化",
   "version": "1.1.0",
-  "description": "给 Claude Studio 插件加上了超有仪式感的入场动画，还带来了一只可爱的 Gemini 猫猫陪你！鼠标移到右上角会弹出「跳过动画」按钮，滑到右下角还能触发专属动画，轻松切回 Antigravity 默认界面哦~ | Brings a charming startup intro animation to Claude Studio, plus an adorable Gemini Cat to keep you company! Hover top-right to skip, or slide to bottom-right to play a cute animation and hop back to the default Antigravity UI~",
+  "description": "给 Claude Studio 插件加上了超有仪式感的入场动画，还带来了一只可爱的 Gemini 猫猫陪你！鼠标移到右上角会弹出「跳过动画」按钮，滑到右下角还能触发专属动画，轻松切回 Antigravity 默认界面哦~ \n Brings a charming startup intro animation to Claude Studio, plus an adorable Gemini Cat to keep you company! Hover top-right to skip, or slide to bottom-right to play a cute animation and hop back to the default Antigravity UI~",
   "logo": "assets/logo.svg",
   "author": "Lianxin & Iris",
   "suggestedPrompts": [
