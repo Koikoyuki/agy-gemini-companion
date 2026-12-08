@@ -1,0 +1,25 @@
+{
+  "name": "agy-gemini-companion",
+  "version": "1.1.0",
+  "description": "Standalone Antigravity plugin: Pixel Gemini Cat companion, free drag-drop & run-back physics for Gemini Cat & Clawd, 6-act Clawd startup intro transition, and 5-act Gemini Cat teardown style-switch animation with a bottom-right hover slider.",
+  "license": "MIT",
+  "private": false,
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "inject": "node src/inject.js",
+    "watch": "node src/inject.js --watch",
+    "remove": "node src/remove.js"
+  },
+  "keywords": [
+    "antigravity",
+    "antigravity-plugin",
+    "claude-studio",
+    "gemini",
+    "pixel-art",
+    "desktop-pet",
+    "mascot"
+  ]
+}
