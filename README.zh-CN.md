@@ -74,7 +74,7 @@
 ## 安装方式
 
 ### 方式一：通过 GitHub 仓库一键安装（推荐）
-1. 复制本仓库地址：`https://github.com/你的用户名/你的仓库名`
+1. 复制本仓库地址：`https://github.com/Koikoyuki/agy-gemini-companion/`
 2. 打开 Antigravity，进入 **AGY Market** 或插件管理，粘贴上述仓库地址即可安装；
 3. 启用 **Gemini Companion**，插件将通过零工具 MCP 宿主自动启动（占 `0` 上下文 token）。
 
