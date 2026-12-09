@@ -15,7 +15,7 @@
   //   4. 6-Act startup mask-erasure transition + replay
   //   5. Theme-aware Quick Settings popover (right-click Cat/Clawd or Alt+Shift+G)
 
-  const VERSION = '1.1.0';
+  const VERSION = '1.1.1';
   const STORAGE_KEY = 'agGeminiCompanion.settings.v1';
   const UI_STYLE_ID = 'ag-gc-ui-css';
   const POPOVER_CLASS = 'ag-gc-settings-pop';
