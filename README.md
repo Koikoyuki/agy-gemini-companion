@@ -2,9 +2,9 @@
 
 [中文文档](./README.zh-CN.md)
 
-A zero-dependency, standalone Antigravity plugin that brings a **Gemini Pixel Cat** companion, **free-drag & return-home physics** for both Gemini Cat and Claude Studio's Clawd, a **6-act Clawd startup transition**, and a **5-act Gemini Cat teardown animation + bottom-right hover style slider** — with **4 independent toggles**!
+A zero-dependency, independently installable and shareable Antigravity plugin featuring bidirectional **UI transition animations** and **pixel desktop companions**. It adds an entrance animation when transitioning from native Antigravity into the Claude Studio interface, and lets you switch back to the original Antigravity interface with a cat animation via a hidden slide toggle in the bottom-right corner. All animations can be skipped using a hidden button in the top-right corner. Meet the new Gemini Cat companion! Click to interact with it, and watch it change states as your work progresses. It also adds drag-and-drop and run-back animations for Mini Claude and Mini Gemini. Every feature can be toggled independently.
 
-This plugin requires **Claude Studio** as a prerequisite — special thanks to the creator for developing it and granting permission: @RayOffical/bilibili.
+This plugin requires **Claude Studio** as a prerequisite. Special thanks to the creator for the development and authorization: the agy-claude-studio plugin (@RayOffical/bilibili).
 
 Support for other theme/beautification packs may also be possible — either way, feel free to go make a wish to Gemini (Hajimi) for custom tailoring (?)
 
@@ -64,17 +64,20 @@ Includes a discreet hover-reveal **Skip** pill in the top-right corner and `Esc`
 
 ## Installation
 
-### Option A: Install from GitHub URL (via AGY Market or Plugin Manager)
-1. Push this folder to your GitHub repository.
-2. In Antigravity, open **AGY Market** (or Plugins Manager) and install directly from the repository URL.
-3. Enable **Gemini Companion** in Plugins Manager — it starts automatically via a zero-tool MCP host (`0` context tokens!).
+### Option 1: One-Click Install via GitHub Repository (Recommended)
+1. Copy this repository URL: `https://github.com/Koikoyuki/agy-gemini-companion/`
+2. Open Antigravity, go to **AGY Market** or the Plugin Manager, and paste the repository URL above to install.
+3. Enable **Gemini Companion**, and the plugin will start automatically via a zero-tool MCP host (consuming `0` context tokens).
 
-### Option B: Manual / ZIP Share Install
-1. Copy the `agy-gemini-companion` folder (or unzip `agy-gemini-companion.zip`) into:
+### Option 2: Manual Installation via ZIP
+1. Click **Code** → **Download ZIP** at the top right of this page, then extract the archive.
+2. Make sure the extracted plugin folder is named `agy-gemini-companion` (if it ends with a branch suffix such as `-main`, please rename it manually first).
+3. Place the `agy-gemini-companion` folder into the Antigravity plugins directory:
    - **Windows**: `%USERPROFILE%\.gemini\config\plugins\agy-gemini-companion\`
    - **macOS / Linux**: `~/.gemini/config/plugins/agy-gemini-companion/`
-2. Restart Antigravity (or enable **Gemini Companion** in Plugins Manager).
+4. Restart Antigravity, or enable **Gemini Companion** in the Plugin Manager.
 
+   
 ### Requirements
 - Antigravity with DevTools debugging port enabled (same `DevToolsActivePort` mechanism used by Antigravity UI plugins).
 - Node.js >= 22 (zero external npm packages required).
