@@ -3,11 +3,11 @@
 [English](./README.md)
 
 一个**零外部依赖、可独立安装与分享**的 Antigravity 双向界面切换动画与桌面像素伙伴插件。
-增加了**原生Antigravity切入到Claude stuio界面的入场动画**，并且支持通过**右下隐藏滑动开关**播放猫猫动画**切回原版Antigravity界面**。动画均可通过右上角隐藏按钮跳过。
+\n增加了**原生Antigravity切入到Claude stuio界面的入场动画**，并且支持通过**右下隐藏滑动开关**播放猫猫动画**切回原版Antigravity界面**。动画均可通过右上角隐藏按钮跳过。
 **新增Gemini猫猫伙伴**！可以点击互动，会跟随工作进度切换状态。并且新增了小Claude和小Gemini的**拖动以及跑回动画**。
 均可**独立控制开关**。
 
-本插件需要安装claude studio作为前置，**特别感谢老大的开发与授权agy-claude-studio @RayOffical/bilibili**
+本插件需要安装claude studio作为前置，**特别感谢老大的开发与授权：agy-claude-studio插件 @RayOffical/bilibili**
 
 也许可以支持适配其他美化包，总之去找哈基米许愿订制吧（？
 
