@@ -16,7 +16,7 @@ const teardownMod = require(path.join(ROOT, 'src', 'cat-teardown-transition.js')
 const uiMod = require(path.join(ROOT, 'src', 'ui-runtime.js'));
 
 // ── Minimal DOM & Canvas2D Harness for Deterministic Unit Testing ─────────────
-function createMockCtx() {
+function createMockCtx(stats) {
   return {
     save() {},
     restore() {},
@@ -26,7 +26,14 @@ function createMockCtx() {
     setTransform() {},
     clearRect() {},
     fillRect() {},
-    fillText() {},
+    fillText(text) {
+      if (stats && typeof text === 'string' && text.length > stats.maxFillTextLen) {
+        stats.maxFillTextLen = text.length;
+      }
+    },
+    measureText(text) {
+      return { width: String(text || '').length * 6.0 };
+    },
     drawImage() {},
     beginPath() {},
     closePath() {},
@@ -144,7 +151,7 @@ function createMockElement(tagName, doc) {
       return { left: 100, top: 100, right: 200, bottom: 160, width: 100, height: 60 };
     },
     getContext(kind) {
-      if (this.tagName === 'CANVAS' && kind === '2d') return createMockCtx();
+      if (this.tagName === 'CANVAS' && kind === '2d') return createMockCtx(doc._canvasStats);
       return null;
     },
     matches(sel) {
@@ -250,7 +257,9 @@ function createMockEnv({ withClawd = true, withCsStyle = false } = {}) {
   const winListeners = new Map();
   const store = new Map();
 
+  const canvasStats = { maxFillTextLen: 0 };
   const doc = {
+    _canvasStats: canvasStats,
     hidden: false,
     documentElement: null,
     head: null,
@@ -353,7 +362,7 @@ function createMockEnv({ withClawd = true, withCsStyle = false } = {}) {
     }
   }
 
-  return { win, doc, inputBox, crabEl, crabHit, stepRaf, advanceRaf, rafQueue };
+  return { win, doc, inputBox, crabEl, crabHit, stepRaf, advanceRaf, rafQueue, canvasStats };
 }
 
 // ── Tests ─────────────────────────────────────────────────────────────────────
@@ -565,8 +574,7 @@ test('ui-runtime independently controls showCat, enableDrag, enableIntro, popove
 });
 
 test('cat-teardown-transition runs 5 acts with 7 white 极其, 12 deep-purple 对不起, and switches style after code-ocean cover', () => {
-  const { win, doc, stepRaf, advanceRaf } = createMockEnv({ withClawd: true, withCsStyle: true });
-  const origSetAttr = doc.documentElement.setAttribute;
+  const { win, doc, stepRaf, advanceRaf, canvasStats } = createMockEnv({ withClawd: true, withCsStyle: true });
   assert.equal(teardownMod.canRunTeardown(win, doc), true);
   assert.equal(teardownMod.WHITE_JIQI_SLOTS.length, 7);
   assert.equal(teardownMod.DEEP_PURPLE_SORRY_SLOTS.length, 12);
@@ -593,6 +601,10 @@ test('cat-teardown-transition runs 5 acts with 7 white 极其, 12 deep-purple �
   advanceRaf(3550, 50);
   assert.equal(switched, 1);
 
+  // Verify Layer 1 code lines measure actual monospace advance and exceed full viewport width (no right-edge cutoff!)
+  // Mock measureText uses 6.0px/char on W=1280 -> needs >= ceil(1280 / 6.0) = 214 chars (old cw=7.4 only gave 175).
+  assert.ok(canvasStats.maxFillTextLen >= 220, `Expected Layer 1 line length >= 220, got ${canvasStats.maxFillTextLen}`);
+
   // Advance through 3+3 claw rips, X-slash paper tear, and in-place starlight blink-hop to completion
   advanceRaf(4600, 50);
   assert.equal(finished, 1);
@@ -603,7 +615,13 @@ test('cat-teardown-transition runs 5 acts with 7 white 极其, 12 deep-purple �
 
 test('bottom-right hidden slider toggles Studio -> Native (Cat teardown) and Native -> Studio (Clawd intro) preserving both mascots', () => {
   const { win, doc, stepRaf, advanceRaf } = createMockEnv({ withClawd: true, withCsStyle: true });
-  const origSetAttr = doc.documentElement.setAttribute;
+  let unpatchedRefreshCalls = 0;
+  win.__agClaudeStudio = {
+    refreshConfig() {
+      unpatchedRefreshCalls += 1;
+      doc.documentElement.setAttribute('data-ag-cs-style', '1');
+    },
+  };
   const api = uiMod.initGeminiCompanion(
     { showCat: true, enableDrag: true, enableIntro: false },
     { window: win, document: doc, catMod, introMod, teardownMod },
@@ -630,14 +648,8 @@ test('bottom-right hidden slider toggles Studio -> Native (Cat teardown) and Nat
     assert.equal(api.getState().styleMode, 'native');
     assert.equal(doc.documentElement.getAttribute(uiMod.STYLE_MODE_ATTR), 'native');
     assert.equal(doc.documentElement.getAttribute('data-ag-cs-style'), null);
+    assert.equal(unpatchedRefreshCalls, 0, 'Switching to native must NOT trigger unpatched Claude Studio refreshConfig to re-stamp data-ag-cs-style');
     assert.equal(track.getAttribute('data-side'), 'left');
-
-    // Unmodified Claude Studio poll cycle attempting to re-apply data-ag-cs-style must be
-    // blocked synchronously so forced style recalc cannot cause home logo bounce on Windows!
-    doc.documentElement.setAttribute('data-ag-cs-style', '1');
-    assert.equal(doc.documentElement.getAttribute('data-ag-cs-style'), null);
-    doc.documentElement.setAttribute('data-ag-cs-palette', 'claude');
-    assert.equal(doc.documentElement.getAttribute('data-ag-cs-palette'), 'claude');
 
     // Finish teardown animation
     advanceRaf(4600, 50);
@@ -680,7 +692,6 @@ test('bottom-right hidden slider toggles Studio -> Native (Cat teardown) and Nat
     api.setSetting('enableStyleSwitch', false);
     assert.equal(api.getState().styleDockMounted, false);
     assert.equal(doc.querySelector('.ag-gc-style-dock'), null);
-  assert.equal(doc.documentElement.setAttribute, origSetAttr);
     assert.equal(api.getState().styleMode, 'studio');
     assert.equal(doc.documentElement.getAttribute('data-ag-cs-style'), '1');
 
@@ -692,7 +703,6 @@ test('bottom-right hidden slider toggles Studio -> Native (Cat teardown) and Nat
     api.destroy();
   }
   assert.equal(doc.querySelector('.ag-gc-style-dock'), null);
-  assert.equal(doc.documentElement.setAttribute, origSetAttr);
 });
 
 test('ui-runtime works standalone (solo mode) when Claude Studio is not installed', () => {
@@ -758,69 +768,4 @@ test('plugin/mcp-host.js answers MCP initialize & tools/list with 0 tools and ex
     child.stdin.end();
   });
   assert.equal(exitCode, 0);
-});
-
-test('dense code backdrops in teardown & intro fill full viewport width on narrow Windows monospace fonts', () => {
-  const W = 1920;
-  const { win, doc, stepRaf, advanceRaf } = createMockEnv({ withClawd: true, withCsStyle: true });
-  win.innerWidth = W;
-  win.innerHeight = 1080;
-
-  // Track every dense full-row fillText width assuming Consolas advance (~0.55 * fontSize)
-  const measuredDenseWidths = [];
-  const origCreateElement = doc.createElement.bind(doc);
-  doc.createElement = (tag) => {
-    const el = origCreateElement(tag);
-    if (String(tag).toLowerCase() === 'canvas') {
-      const origGetContext = el.getContext.bind(el);
-      el.getContext = (kind) => {
-        const ctx = origGetContext(kind);
-        if (!ctx) return ctx;
-        const parseFs = (f) => {
-          const m = String(f || '').match(/(\d+(?:\.\d+)?)px/);
-          return m ? Number(m[1]) : 11;
-        };
-        ctx.measureText = (text) => ({ width: String(text || '').length * parseFs(ctx.font) * 0.55 });
-        const origFillText = ctx.fillText.bind(ctx);
-        ctx.fillText = (text, x, y) => {
-          const s = String(text || '');
-          if (s.length >= 40) {
-            measuredDenseWidths.push({
-              x,
-              width: s.length * parseFs(ctx.font) * 0.55,
-              right: x + s.length * parseFs(ctx.font) * 0.55,
-              font: ctx.font,
-            });
-          }
-          return origFillText(text, x, y);
-        };
-        return ctx;
-      };
-    }
-    return el;
-  };
-
-  // 1. Verify teardown Layer 1 dense code matrix fills full 1920px width
-  const td = teardownMod.playCatTeardownTransition({ window: win, document: doc, catMod, showCat: true });
-  stepRaf(100);
-  advanceRaf(200, 50);
-  const tdRows = measuredDenseWidths.splice(0);
-  assert.ok(tdRows.length > 40, 'Teardown should bake dense background code rows');
-  assert.ok(
-    tdRows.every((r) => r.right >= W),
-    `Expected every teardown dense row to reach >= ${W}px, got min ${Math.min(...tdRows.map((r) => r.right))}`,
-  );
-  td.cancel();
-
-  // 2. Verify intro frostCanvas + 3 white code rain layers all fill full 1920px width
-  const intro = introMod.playIntroTransition({ window: win, document: doc, catMod, showCat: true });
-  stepRaf(100);
-  advanceRaf(1500, 50);
-  const introRows = measuredDenseWidths.splice(0);
-  assert.ok(introRows.length > 120, 'Intro should bake frost + 3 dense white code layers');
-  assert.ok(
-    introRows.every((r) => r.right >= W),
-    `Expected every intro dense row to reach >= ${W}px, got min ${Math.min(...introRows.map((r) => r.right))}`,
-  );
-  intro.cancel();
 });

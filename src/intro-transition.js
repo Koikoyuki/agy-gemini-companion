@@ -78,20 +78,6 @@
   function isValidRect(r) {
     return Boolean(r && Number.isFinite(r.width) && Number.isFinite(r.height) && r.width > 8 && r.height > 8);
   }
-
-  function computeDenseLineCols(ctx, targetWidth, fallbackCharW, sampleText, extraCols = 8) {
-    let charW = fallbackCharW;
-    try {
-      if (ctx && typeof ctx.measureText === 'function' && sampleText) {
-        const m = ctx.measureText(sampleText);
-        if (m && Number.isFinite(m.width) && m.width > 0) {
-          charW = (m.width / sampleText.length) * 0.90;
-        }
-      }
-    } catch {}
-    charW = Math.max(2.5, charW);
-    return Math.ceil(targetWidth / charW) + extraCols;
-  }
   function unionRect(a, b) {
     if (!a) return b;
     if (!b) return a;
@@ -462,7 +448,14 @@
           const fs = W > 1100 ? 10 : 8.5;
           frostCtx.fillStyle = 'rgba(130, 134, 142, 0.14)';
           frostCtx.font = `${fs}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
-          const cols = computeDenseLineCols(frostCtx, W + 16, fs * 0.48, GLYPHS + '            ', 8);
+          let charW = fs * 0.52;
+          if (typeof frostCtx.measureText === 'function') {
+            try {
+              const mw = frostCtx.measureText('0a1b2c3d4e').width / 10;
+              if (Number.isFinite(mw) && mw >= 3) charW = Math.min(charW, mw * 0.92);
+            } catch {}
+          }
+          const cols = Math.ceil((W + 24) / charW) + 6;
           for (let row = 0, gy = ch; gy < H + ch; row += 1, gy += ch) {
             let line = '';
             for (let c = 0; c < cols; c += 1) {
@@ -496,7 +489,14 @@
       sp.ctx.fillStyle = '#ffffff';
       sp.ctx.textBaseline = 'top';
       sp.ctx.font = `${sp.weight} ${sp.fs}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
-      const cols = computeDenseLineCols(sp.ctx, W + 24, sp.fs * 0.48, GLYPHS, 8);
+      let spCharW = sp.fs * 0.52;
+      if (typeof sp.ctx.measureText === 'function') {
+        try {
+          const mw = sp.ctx.measureText('0a1b2c3d4e').width / 10;
+          if (Number.isFinite(mw) && mw >= 3) spCharW = Math.min(spCharW, mw * 0.92);
+        } catch {}
+      }
+      const cols = Math.ceil((W + 24) / spCharW) + 6;
       for (let row = 0, y = sp.oy; y < H + sp.rowH; row += 1, y += sp.rowH) {
         let line = '';
         for (let c = 0; c < cols; c += 1) {

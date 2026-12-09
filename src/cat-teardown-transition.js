@@ -109,20 +109,6 @@
   function easeOutBack(x) { x = clamp(x, 0, 1); const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); }
   function isValidRect(r) { return Boolean(r && Number.isFinite(r.width) && Number.isFinite(r.height) && r.width > 8 && r.height > 8); }
 
-  function computeDenseLineCols(ctx, targetWidth, fallbackCharW, sampleText, extraCols = 8) {
-    let charW = fallbackCharW;
-    try {
-      if (ctx && typeof ctx.measureText === 'function' && sampleText) {
-        const m = ctx.measureText(sampleText);
-        if (m && Number.isFinite(m.width) && m.width > 0) {
-          charW = (m.width / sampleText.length) * 0.90;
-        }
-      }
-    } catch {}
-    charW = Math.max(2.5, charW);
-    return Math.ceil(targetWidth / charW) + extraCols;
-  }
-
   function drawGeminiStarFallback(ctx, x, y, s, color, alpha) {
     if (alpha <= 0.02 || s <= 0.5) return;
     ctx.save();
@@ -415,13 +401,19 @@
         g2.addColorStop(1, 'rgba(25, 22, 43, 0)');
         c.fillStyle = g2; c.fillRect(0, 0, W, H);
 
-        // Layer 1: Dense background code matrix (measure actual font advance width so Windows
-        // Consolas / narrow fallback fonts never leave a blank strip on the far right!)
+        // Layer 1: Dense background code matrix (measure actual glyph advance so right edge never clips)
         const ch = W > 1100 ? 14.0 : 11.5;
         const fs1 = W > 1100 ? 11 : 9.5;
         c.textBaseline = 'top';
         c.font = `600 ${fs1}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
-        const cols1 = computeDenseLineCols(c, W + 16, fs1 * 0.48, GLYPHS + '          ', 8);
+        let charW = fs1 * 0.52;
+        if (typeof c.measureText === 'function') {
+          try {
+            const mw = c.measureText('0a1b2c3d4e').width / 10;
+            if (Number.isFinite(mw) && mw >= 3) charW = Math.min(charW, mw * 0.92);
+          } catch {}
+        }
+        const cols1 = Math.ceil((W + 24) / charW) + 6;
         for (let row = 0, y = 2; y < H + ch; row++, y += ch) {
           let line = '';
           for (let col = 0; col < cols1; col++) {

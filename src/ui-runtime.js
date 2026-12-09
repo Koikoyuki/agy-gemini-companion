@@ -77,7 +77,9 @@
       `html[${INTRO_GATE_ATTR}="waiting"] .ag-cs-home-panel,` +
       `html[${INTRO_GATE_ATTR}="waiting"] .ag-cs-home-ripple,` +
       `html[${INTRO_GATE_ATTR}="waiting"] .ag-gc-gemini-cat{visibility:hidden!important;}` +
-      `html[${STYLE_MODE_ATTR}="native"] .ag-cs-ripple-host{display:none!important;}` +
+      `html[${STYLE_MODE_ATTR}="native"] .ag-cs-ripple-host,` +
+      `html[${STYLE_MODE_ATTR}="native"] .ag-cs-home-panel,` +
+      `html[${STYLE_MODE_ATTR}="native"] .ag-cs-home-ripple{display:none!important;}` +
       `.${POPOVER_CLASS}{position:fixed;z-index:2147483500;width:296px;padding:12px 14px 11px;border-radius:14px;` +
       `font-family:system-ui,-apple-system,"Segoe UI",sans-serif;font-size:12.5px;line-height:1.4;` +
       `background:var(--ag-gc-pop-bg,rgba(252,250,255,0.96));color:var(--ag-gc-pop-fg,#231f2e);` +
@@ -220,8 +222,8 @@
     let hadCsStyleHost = doc.documentElement.getAttribute('data-ag-cs-style') === '1';
     let styleDockEl = null;
     let nativeStyleObserver = null;
-    let csStyleAttrGuard = null;
-    let introStyleHoldCallback = null;
+    let earlyGateObserver = null;
+    let earlySawCsStyle = false;
     let popoverEl = null;
     let syncTimer = 0;
     let pollTimer = 0;
@@ -239,9 +241,20 @@
       } catch {}
     }
 
+    function clearEarlyGateObserver() {
+      if (!earlyGateObserver) return;
+      try { earlyGateObserver.disconnect(); } catch {}
+      earlyGateObserver = null;
+    }
+
     function releaseIntroGate(reason = 'done') {
+      clearEarlyGateObserver();
       win.__agGcIntroWhiteCovered = true;
       try { doc.documentElement.removeAttribute(INTRO_GATE_ATTR); } catch {}
+      if (earlySawCsStyle && styleMode !== 'native') {
+        earlySawCsStyle = false;
+        try { doc.documentElement.setAttribute('data-ag-cs-style', '1'); } catch {}
+      }
       dispatchIntroEvent(INTRO_REVEAL_EVENT, { whiteCovered: true, reason });
     }
 
@@ -479,60 +492,19 @@
       );
     }
 
-    function clearCsStyleAttrGuard() {
-      if (!csStyleAttrGuard) return;
-      const { rootEl, hadOwn, origFn, guardedFn } = csStyleAttrGuard;
-      csStyleAttrGuard = null;
-      try {
-        if (rootEl.setAttribute === guardedFn) {
-          if (hadOwn) rootEl.setAttribute = origFn;
-          else delete rootEl.setAttribute;
-        }
-      } catch {}
-    }
-
-    function ensureCsStyleAttrGuard() {
-      if (csStyleAttrGuard || disposed) return;
-      const rootEl = doc.documentElement;
-      if (!rootEl || typeof rootEl.setAttribute !== 'function') return;
-      const hadOwn = Object.prototype.hasOwnProperty.call(rootEl, 'setAttribute');
-      const origFn = rootEl.setAttribute;
-      const guardedFn = function (name, value) {
-        if (
-          !disposed &&
-          typeof name === 'string' &&
-          name.toLowerCase() === 'data-ag-cs-style' &&
-          (styleMode === 'native' || introStyleHoldCallback)
-        ) {
-          if (introStyleHoldCallback) {
-            try { introStyleHoldCallback(value); } catch {}
-          }
-          return;
-        }
-        return origFn.call(this, name, value);
-      };
-      try {
-        rootEl.setAttribute = guardedFn;
-        csStyleAttrGuard = { rootEl, hadOwn, origFn, guardedFn };
-      } catch {}
-    }
-
     function clearNativeStyleObserver() {
-      if (!introStyleHoldCallback) clearCsStyleAttrGuard();
       if (!nativeStyleObserver) return;
       try { nativeStyleObserver.disconnect(); } catch {}
       nativeStyleObserver = null;
     }
 
     function ensureNativeStyleObserver() {
-      ensureCsStyleAttrGuard();
       if (nativeStyleObserver || disposed || typeof win.MutationObserver !== 'function') return;
       const rootEl = doc.documentElement;
       if (!rootEl) return;
       try {
-        // Defense-in-depth fallback in addition to the synchronous setAttribute guard above,
-        // so even an unmodified Claude Studio cannot re-apply `data-ag-cs-style` on its poll cycle
-        // (or trigger a Windows getComputedStyle forced style recalc / logo bounce) in native mode!
+        // Self-contained guard so even an unmodified Claude Studio cannot re-apply
+        // `data-ag-cs-style` on its poll cycle while the user is in native style mode!
         nativeStyleObserver = new win.MutationObserver(() => {
           if (!disposed && styleMode === 'native' && rootEl.getAttribute('data-ag-cs-style') === '1') {
             rootEl.removeAttribute('data-ag-cs-style');
@@ -559,7 +531,11 @@
         }
       }
       dispatchIntroEvent(STYLE_MODE_EVENT, { mode: normalized, reason });
-      try { win.__agClaudeStudio?.refreshConfig?.(); } catch {}
+      // Only call refreshConfig() when restoring studio style (or when Claude Studio explicitly supports native mode)
+      // so an unpatched Claude Studio update cannot immediately re-stamp `data-ag-cs-style="1"` during native mode!
+      if (normalized === 'studio' || win.__agClaudeStudio?.supportsCompanionStyleMode === true) {
+        try { win.__agClaudeStudio?.refreshConfig?.(); } catch {}
+      }
       updateStyleDockUI();
       updatePopoverUI();
     }
@@ -740,14 +716,15 @@
       // Coexist gracefully with Claude Studio regardless of plugin injection order:
       // hold `data-ag-cs-style` & emit the waiting gate during Acts 1-2 so the beautifier UI
       // ONLY appears AFTER the white transition mask has completely covered the screen!
-      let sawCsStyle = rootEl.getAttribute('data-ag-cs-style') === '1' || styleMode === 'native' || Boolean(win.__agClaudeStudio);
+      clearEarlyGateObserver();
+      let sawCsStyle = earlySawCsStyle || rootEl.getAttribute('data-ag-cs-style') === '1' || styleMode === 'native' || Boolean(win.__agClaudeStudio);
+      earlySawCsStyle = false;
       let csPauseObserver = null;
       let csRestored = false;
 
       function restoreCsStyle(reason = 'white-covered') {
         if (csRestored) return;
         csRestored = true;
-        introStyleHoldCallback = null;
         if (csPauseObserver) {
           try { csPauseObserver.disconnect(); } catch {}
           csPauseObserver = null;
@@ -772,8 +749,6 @@
       if (sawCsStyle) {
         try { rootEl.removeAttribute('data-ag-cs-style'); } catch {}
       }
-      introStyleHoldCallback = () => { sawCsStyle = true; };
-      ensureCsStyleAttrGuard();
       dispatchIntroEvent(INTRO_GATE_EVENT, { waiting: true, replay: Boolean(force) });
 
       if (typeof win.MutationObserver === 'function') {
@@ -904,12 +879,10 @@
     try { doc.addEventListener('keydown', onGlobalKeyDown, true); } catch {}
 
     ensureDomObserver();
-    if (styleMode === 'native') ensureNativeStyleObserver();
 
     pollTimer = setInterval(() => {
       if (disposed) return;
       ensureDomObserver();
-    if (styleMode === 'native') ensureNativeStyleObserver();
       syncAll();
     }, 1000);
 
@@ -918,6 +891,21 @@
     if (settings.enableIntro && !win.__agGcIntroPlayed) {
       win.__agGcIntroWhiteCovered = false;
       try { doc.documentElement.setAttribute(INTRO_GATE_ATTR, 'waiting'); } catch {}
+      if (doc.documentElement.getAttribute('data-ag-cs-style') === '1') {
+        earlySawCsStyle = true;
+        try { doc.documentElement.removeAttribute('data-ag-cs-style'); } catch {}
+      }
+      if (!doc.body && typeof win.MutationObserver === 'function') {
+        try {
+          earlyGateObserver = new win.MutationObserver(() => {
+            if (!disposed && !win.__agGcIntroWhiteCovered && doc.documentElement.getAttribute('data-ag-cs-style') === '1') {
+              earlySawCsStyle = true;
+              doc.documentElement.removeAttribute('data-ag-cs-style');
+            }
+          });
+          earlyGateObserver.observe(doc.documentElement, { attributes: true, attributeFilter: ['data-ag-cs-style'] });
+        } catch {}
+      }
       dispatchIntroEvent(INTRO_GATE_EVENT, { waiting: true, replay: false });
 
       if (doc.body) {
@@ -931,7 +919,6 @@
           if (!doc.body) return;
           clearDeferredIntro();
           ensureDomObserver();
-    if (styleMode === 'native') ensureNativeStyleObserver();
           syncAll();
           runIntro({ force: false });
         };
@@ -987,9 +974,8 @@
         activeIntro = null;
         if (activeTeardown && activeTeardown.active) { try { activeTeardown.cancel(); } catch {} }
         activeTeardown = null;
-        introStyleHoldCallback = null;
+        clearEarlyGateObserver();
         clearNativeStyleObserver();
-        clearCsStyleAttrGuard();
         unmountStyleDock();
         closeSettings();
         if (catInst) { try { catInst.destroy(); } catch {} catInst = null; }
