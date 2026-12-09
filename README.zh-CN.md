@@ -73,21 +73,20 @@
 
 ## 安装方式
 
-### 方式一：上传 GitHub 后一键安装（适合分享给别人）
-1. 将本插件目录推送到你的 GitHub 仓库；
-2. 其他人直接在 Antigravity 的 **AGY Market** 或插件管理中输入你的 GitHub 仓库地址安装；
-3. 启用 **Gemini Companion** 后，通过零工具 MCP 宿主自动启动（占 `0` 上下文 token）。
+### 方式一：通过 GitHub 仓库一键安装（推荐）
+1. 复制本仓库地址：`https://github.com/你的用户名/你的仓库名`
+2. 打开 Antigravity，进入 **AGY Market** 或插件管理，粘贴上述仓库地址即可安装；
+3. 启用 **Gemini Companion**，插件将通过零工具 MCP 宿主自动启动（占 `0` 上下文 token）。
 
-### 方式二：发送 ZIP 压缩包 / 手动安装
-1. 将 `agy-gemini-companion` 文件夹（或解压 `agy-gemini-companion.zip` 得到的文件夹）放入 Antigravity 插件目录：
+### 方式二：下载 ZIP 手动安装
+1. 点击本页面右上角的 **Code** → **Download ZIP** 下载压缩包并解压；
+2. 确认解压后的插件文件夹名称为 `agy-gemini-companion`（若末尾带有 `-main` 等分支后缀，请先手动重命名）；
+3. 将 `agy-gemini-companion` 文件夹放入 Antigravity 插件目录：
    - **Windows**：`%USERPROFILE%\.gemini\config\plugins\agy-gemini-companion\`
    - **macOS / Linux**：`~/.gemini/config/plugins/agy-gemini-companion/`
-2. 重启 Antigravity 或在插件管理器中启用 **Gemini Companion** 即可。
+4. 重启 Antigravity，或在插件管理器中启用 **Gemini Companion** 即可。
 
-### 环境要求
-- Antigravity（支持与现有 UI 插件一致的 `DevToolsActivePort` 调试端口）；
-- Node.js >= 22（**无需 `npm install`**，零第三方依赖）。
-
+   
 ---
 
 ## 配置文件（`config.json`）
