@@ -1,13 +1,13 @@
 {
-  "name": "agy-gemini-companion",
-  "displayName": "Claude studio猫猫美化",
-  "version": "1.1.1",
-  "description": "给 Claude Studio 插件加上了超有仪式感的入场动画，还带来了一只可爱的 Gemini 猫猫陪你！鼠标移到右上角会弹出「跳过动画」按钮，滑到右下角还能触发专属动画，轻松切回 Antigravity 默认界面哦~ \n Brings a charming startup intro animation to Claude Studio, plus an adorable Gemini Cat to keep you company! Hover top-right to skip, or slide to bottom-right to play a cute animation and hop back to the default Antigravity UI~",
+  "name": "agy-whale-cat-companion",
+  "displayName": "Whale & Cat Companion",
+  "version": "1.2.0",
+  "description": "Unified Antigravity pixel pet & theme transition plugin: standalone DeepSeek pixel whale + purple Gemini pixel cat (2-stop native Dark/Light switcher), automatically unlocking Claude Studio Clawd free-drag, 6-act Crab knock-intro, and 3-stop Cat/Crab/Whale switcher when Claude Studio is installed.",
   "logo": "assets/logo.svg",
   "author": "Lianxin & Iris",
   "suggestedPrompts": [
-    "重播一次启动过渡动画和猫猫探头登场效果",
-    "关闭或开启猫猫显示、自由拖动、入场动画或样式切换拆家动画开关",
-    "查看 Gemini Companion 插件当前配置状态"
+    "切换一次原生浅色或深色界面并播放小鲸鱼或猫猫过场动画",
+    "关闭或开启小鲸鱼、紫色猫猫、自由拖动、入场动画或右下角主题切换",
+    "查看 Whale & Cat Companion 插件当前配置状态"
   ]
 }

@@ -1,4 +1,4 @@
-// Stop watcher and cleanly remove Gemini Companion from all Antigravity windows.
+// Stop watcher and cleanly remove Whale & Cat Companion from all Antigravity windows.
 const fs = require('fs');
 const cdp = require('./cdp');
 
@@ -41,7 +41,7 @@ if (require.main === module) {
   (async () => {
     stopWatcher();
     const n = await removeFromAllWindows();
-    console.log(`[agy-gemini-companion] Removed from ${n} window(s).`);
+    console.log(`[agy-whale-cat-companion] Removed from ${n} window(s).`);
   })();
 }
 

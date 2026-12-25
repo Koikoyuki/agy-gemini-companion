@@ -1,4 +1,4 @@
-// Inject Gemini Companion (agy-gemini-companion) into Antigravity windows over CDP.
+// Inject Whale & Cat Companion (agy-whale-cat-companion) into Antigravity windows over CDP.
 //   node src/inject.js          one-shot inject
 //   node src/inject.js --watch  daemon mode with auto-attach & config/code hot-reload
 const fs = require('fs');
@@ -10,7 +10,7 @@ const FAST_POLL_MS = 350;
 const POLL_MS = 1500;
 
 function log(...args) {
-  try { console.log('[agy-gemini-companion]', ...args); } catch {}
+  try { console.log('[agy-whale-cat-companion]', ...args); } catch {}
 }
 
 async function attachSettingBinding(session, onConfigSaved) {
@@ -140,7 +140,6 @@ async function runWatcher() {
     }
   }
 
-  // Hot-reload on src/*.js or config.json changes
   let reloadTimer = null;
   const triggerReload = () => {
     clearTimeout(reloadTimer);
@@ -165,11 +164,20 @@ async function runWatcher() {
 
   let srcWatcher = null;
   let cfgWatcher = null;
+  let hostCfgWatcher = null;
   try { srcWatcher = fs.watch(__dirname, (_, f) => { if (f && /\.js$/i.test(f)) triggerReload(); }); } catch {}
   try {
     const cfgDir = path.dirname(cdp.CONFIG_FILE);
     fs.mkdirSync(cfgDir, { recursive: true });
     cfgWatcher = fs.watch(cfgDir, (_, f) => { if (f === path.basename(cdp.CONFIG_FILE)) triggerReload(); });
+  } catch {}
+  try {
+    const hostCfgPath = cdp.resolveHostPluginConfigPath();
+    if (hostCfgPath) {
+      hostCfgWatcher = fs.watch(path.dirname(hostCfgPath), (_, f) => {
+        if (f === path.basename(hostCfgPath)) triggerReload();
+      });
+    }
   } catch {}
 
   const shutdown = () => {
@@ -179,6 +187,7 @@ async function runWatcher() {
     clearTimeout(reloadTimer);
     try { srcWatcher?.close(); } catch {}
     try { cfgWatcher?.close(); } catch {}
+    try { hostCfgWatcher?.close(); } catch {}
     for (const entry of attached.values()) entry.session.close();
     attached.clear();
     releasePid();
@@ -193,12 +202,12 @@ async function runWatcher() {
 if (require.main === module) {
   if (WATCH) {
     runWatcher().catch((err) => {
-      console.error('[agy-gemini-companion] watcher error:', err.message);
+      console.error('[agy-whale-cat-companion] watcher error:', err.message);
       process.exit(1);
     });
   } else {
     injectOnce().catch((err) => {
-      console.error('[agy-gemini-companion] inject error:', err.message);
+      console.error('[agy-whale-cat-companion] inject error:', err.message);
       process.exit(1);
     });
   }

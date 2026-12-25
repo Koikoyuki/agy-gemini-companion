@@ -1,12 +1,12 @@
-// Zero-dependency CDP & config helper for Gemini Companion (agy-gemini-companion).
+// Zero-dependency CDP & config helper for Whale & Cat Companion (agy-whale-cat-companion).
 // Requires Node >= 22 (uses built-in fetch and WebSocket).
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const PLUGIN_NAME = 'agy-gemini-companion';
-const PLUGIN_VERSION = '1.1.0';
-const SETTING_BINDING = '__agGeminiCompanionSetting';
+const PLUGIN_NAME = 'agy-whale-cat-companion';
+const PLUGIN_VERSION = '1.2.0';
+const SETTING_BINDING = '__agWhaleCatSetting';
 const IS_MAC = process.platform === 'darwin';
 const IS_WIN = process.platform === 'win32';
 
@@ -22,29 +22,38 @@ function expandedPath(value) {
   return raw.includes('${') ? '' : raw;
 }
 
-const PLUGIN_DATA_DIR = expandedPath(process.env.AGY_GEMINI_COMPANION_PLUGIN_DATA)
-  ? path.resolve(expandedPath(process.env.AGY_GEMINI_COMPANION_PLUGIN_DATA))
+const PLUGIN_DATA_DIR = expandedPath(process.env.AGY_WHALE_CAT_PLUGIN_DATA)
+  ? path.resolve(expandedPath(process.env.AGY_WHALE_CAT_PLUGIN_DATA))
   : null;
-const STATE_DIR = expandedPath(process.env.AGY_GEMINI_COMPANION_STATE_DIR)
-  ? path.resolve(expandedPath(process.env.AGY_GEMINI_COMPANION_STATE_DIR))
+const STATE_DIR = expandedPath(process.env.AGY_WHALE_CAT_STATE_DIR)
+  ? path.resolve(expandedPath(process.env.AGY_WHALE_CAT_STATE_DIR))
   : PLUGIN_DATA_DIR || ROOT_DIR;
-const CONFIG_FILE = expandedPath(process.env.AGY_GEMINI_COMPANION_CONFIG)
-  ? path.resolve(expandedPath(process.env.AGY_GEMINI_COMPANION_CONFIG))
+const CONFIG_FILE = expandedPath(process.env.AGY_WHALE_CAT_CONFIG)
+  ? path.resolve(expandedPath(process.env.AGY_WHALE_CAT_CONFIG))
   : path.join(STATE_DIR, 'config.json');
 const PID_FILE = path.join(STATE_DIR, '.watch.pid');
 
 const DEFAULT_CONFIG = Object.freeze({
   showCat: true,
+  showWhale: true,
   enableDrag: true,
   enableIntro: true,
-  enableStyleSwitch: true,
+  enableThemeSwitch: true,
 });
 
-const CONFIG_KEYS = Object.freeze(['showCat', 'enableDrag', 'enableIntro', 'enableStyleSwitch']);
+const CONFIG_KEYS = Object.freeze([
+  'showCat',
+  'showWhale',
+  'enableDrag',
+  'enableIntro',
+  'enableThemeSwitch',
+]);
 
 const RUNTIME_PARTS = Object.freeze([
   'gemini-cat.js',
-  'intro-transition.js',
+  'deepseek-whale.js',
+  'whale-intro-transition.js',
+  'crab-intro-transition.js',
   'cat-teardown-transition.js',
   'ui-runtime.js',
 ]);
@@ -95,7 +104,7 @@ function saveConfig(patch, configPath = CONFIG_FILE) {
 }
 
 function resolveHostPluginConfigPath({ env = process.env, homeDir = os.homedir() } = {}) {
-  const override = expandedPath(env.AGY_GEMINI_COMPANION_HOST_CONFIG);
+  const override = expandedPath(env.AGY_WHALE_CAT_HOST_CONFIG);
   return override ? path.resolve(override) : path.join(homeDir, '.gemini', 'config', 'config.json');
 }
 
@@ -283,11 +292,54 @@ function computeHash(str) {
   return (h >>> 0).toString(36);
 }
 
-function buildInjectExpression(customConfig) {
+function detectClaudeStudioInstalled({
+  configPath = resolveHostPluginConfigPath(),
+  pluginsDir = path.dirname(ROOT_DIR),
+} = {}) {
+  try {
+    const csManifest = path.join(pluginsDir, 'agy-claude-studio', 'plugin.json');
+    if (!fs.existsSync(csManifest)) return false;
+  } catch {
+    return false;
+  }
+  if (!configPath) return true;
+  try {
+    const cfg = parseJsonText(fs.readFileSync(configPath, 'utf8'));
+    if (cfg && typeof cfg === 'object' && !Array.isArray(cfg)) {
+      if (cfg.plugins?.['agy-claude-studio']?.enabled === false) return false;
+    }
+  } catch {}
+  return true;
+}
+
+function readHostThemeHint({ configPath = resolveHostPluginConfigPath() } = {}) {
+  if (!configPath) return '';
+  try {
+    const cfg = parseJsonText(fs.readFileSync(configPath, 'utf8'));
+    const raw = String(cfg?.userSettings?.themeMode || '').trim().toUpperCase();
+    if (raw === 'THEME_MODE_LIGHT' || raw === 'LIGHT') return 'light';
+    if (raw === 'THEME_MODE_DARK' || raw === 'DARK') return 'dark';
+  } catch {}
+  return '';
+}
+
+function buildInjectExpression(customConfig, hostHints) {
   const config = sanitizeConfig(customConfig || readConfig());
   const bundle = readRuntimeBundle();
   const codeHash = computeHash(bundle);
-  const payload = { ...config, binding: SETTING_BINDING, codeHash };
+  const claudeStudioInstalled = typeof hostHints?.claudeStudioInstalled === 'boolean'
+    ? hostHints.claudeStudioInstalled
+    : detectClaudeStudioInstalled();
+  const hostThemeHint = typeof hostHints?.hostThemeHint === 'string'
+    ? hostHints.hostThemeHint
+    : readHostThemeHint();
+  const payload = {
+    ...config,
+    binding: SETTING_BINDING,
+    codeHash,
+    claudeStudioInstalled,
+    hostThemeHint,
+  };
 
   return `(() => {
     const l = globalThis.location;
@@ -298,23 +350,29 @@ function buildInjectExpression(customConfig) {
     let status = 'ok';
     try {
       ${bundle}
-      if (typeof globalThis.__agGcUiMain === 'function') {
-        globalThis.__agGcUiMain(${JSON.stringify(payload)});
+      if (typeof globalThis.__agWcUiMain === 'function') {
+        globalThis.__agWcUiMain(${JSON.stringify(payload)});
       }
     } catch (e) {
       status = 'error: ' + (e && e.message ? e.message : String(e));
-      try { console.error('[agy-gemini-companion] init error:', e); } catch {}
+      try { console.error('[agy-whale-cat-companion] init error:', e); } catch {}
     }
-    const st = window.__agGeminiCompanion?.getState?.() || null;
+    const st = window.__agWhaleCatCompanion?.getState?.() || null;
     return { version: ${JSON.stringify(PLUGIN_VERSION)}, status, state: st };
   })()`;
 }
 
-function buildConfigExpression(customConfig, expectedHash = '') {
+function buildConfigExpression(customConfig, expectedHash = '', hostHints) {
   const config = sanitizeConfig(customConfig || readConfig());
-  const payload = { ...config, codeHash: expectedHash };
+  const claudeStudioInstalled = typeof hostHints?.claudeStudioInstalled === 'boolean'
+    ? hostHints.claudeStudioInstalled
+    : detectClaudeStudioInstalled();
+  const hostThemeHint = typeof hostHints?.hostThemeHint === 'string'
+    ? hostHints.hostThemeHint
+    : readHostThemeHint();
+  const payload = { ...config, codeHash: expectedHash, claudeStudioInstalled, hostThemeHint };
   return `(() => {
-    const a = window.__agGeminiCompanion;
+    const a = window.__agWhaleCatCompanion;
     const c = ${JSON.stringify(payload)};
     if (a && typeof a.refreshConfig === 'function' && (!c.codeHash || a.codeHash === c.codeHash)) {
       a.refreshConfig(c);
@@ -325,45 +383,53 @@ function buildConfigExpression(customConfig, expectedHash = '') {
 }
 
 const REMOVE_EXPRESSION = `(() => {
-  try { window.__agGeminiCompanion?.destroy?.(); } catch {}
-  delete window.__agGeminiCompanion;
-  delete window.__agGcIntroPlayed;
-  window.__agGcIntroWhiteCovered = true;
-  delete globalThis.__agGcUiMain;
-  delete globalThis.__agGcGeminiCat;
-  delete globalThis.__agGcIntroTransition;
-  delete globalThis.__agGcCatTeardown;
+  try { window.__agWhaleCatCompanion?.destroy?.(); } catch {}
+  delete window.__agWhaleCatCompanion;
+  delete window.__agWcIntroPlayed;
+  window.__agWcIntroWhiteCovered = true;
+  delete globalThis.__agWcUiMain;
+  delete globalThis.__agWcUiModule;
+  delete globalThis.__agWcGeminiCat;
+  delete globalThis.__agWcDeepSeekWhale;
+  delete globalThis.__agWcIntroTransition;
+  delete globalThis.__agWcCrabIntroTransition;
+  delete globalThis.__agWcCatTeardown;
   const root = document.documentElement;
   if (root) {
-    root.removeAttribute('data-ag-gc-intro-active');
-    root.removeAttribute('data-ag-gc-intro-crab-hidden');
-    root.removeAttribute('data-ag-gc-intro-cat-hidden');
-    root.removeAttribute('data-ag-gc-intro-gate');
-    root.removeAttribute('data-ag-gc-style-mode');
+    root.removeAttribute('data-ag-wc-intro-active');
+    root.removeAttribute('data-ag-wc-intro-whale-hidden');
+    root.removeAttribute('data-ag-wc-intro-cat-hidden');
+    root.removeAttribute('data-ag-wc-intro-crab-hidden');
+    root.removeAttribute('data-ag-wc-whale-underwater');
+    root.removeAttribute('data-ag-wc-intro-gate');
+    root.removeAttribute('data-ag-wc-style-mode');
   }
+  document.querySelectorAll('[data-ag-wc-water-pane]').forEach((el) => {
+    el.removeAttribute('data-ag-wc-water-pane');
+  });
   try {
     if (typeof window.dispatchEvent === 'function') {
       const ev = typeof CustomEvent === 'function'
-        ? new CustomEvent('ag-gc-intro-reveal', { detail: { whiteCovered: true, reason: 'removed' } })
-        : { type: 'ag-gc-intro-reveal', detail: { whiteCovered: true, reason: 'removed' } };
+        ? new CustomEvent('ag-wc-intro-reveal', { detail: { whiteCovered: true, reason: 'removed' } })
+        : { type: 'ag-wc-intro-reveal', detail: { whiteCovered: true, reason: 'removed' } };
       window.dispatchEvent(ev);
       const smEv = typeof CustomEvent === 'function'
-        ? new CustomEvent('ag-gc-style-mode', { detail: { mode: 'studio', reason: 'removed' } })
-        : { type: 'ag-gc-style-mode', detail: { mode: 'studio', reason: 'removed' } };
+        ? new CustomEvent('ag-wc-style-mode', { detail: { mode: 'studio', reason: 'removed' } })
+        : { type: 'ag-wc-style-mode', detail: { mode: 'studio', reason: 'removed' } };
       window.dispatchEvent(smEv);
     }
   } catch {}
   try { window.__agClaudeStudio?.refreshConfig?.(); } catch {}
   let removed = 0;
   document.querySelectorAll(
-    '.ag-gc-gemini-cat, .ag-gc-intro-overlay, .ag-gc-teardown-overlay, .ag-gc-style-dock, .ag-gc-settings-pop, .ag-gc-pet-dust, style#ag-gc-gemini-cat-css, style#ag-gc-ui-css'
+    '.ag-wc-gemini-cat, .ag-wc-deepseek-whale, .ag-wc-intro-overlay, .ag-wc-intro-shadow-host, .ag-wc-crab-intro-overlay, .ag-wc-teardown-overlay, .ag-wc-theme-dock, .ag-wc-settings-pop, .ag-wc-pet-dust-canvas, style#ag-wc-gemini-cat-css, style#ag-wc-whale-css, style#ag-wc-ui-css'
   ).forEach((el) => { el.remove(); removed += 1; });
-  document.querySelectorAll('[data-ag-gc-positioned="1"]').forEach((el) => {
-    el.removeAttribute('data-ag-gc-positioned');
+  document.querySelectorAll('[data-ag-wc-positioned="1"]').forEach((el) => {
+    el.removeAttribute('data-ag-wc-positioned');
     if (el.style.position === 'relative') el.style.position = '';
   });
-  document.querySelectorAll('.ag-cs-crab[data-ag-gc-freedrag]').forEach((el) => {
-    el.removeAttribute('data-ag-gc-freedrag');
+  document.querySelectorAll('.ag-cs-crab[data-ag-wc-freedrag]').forEach((el) => {
+    el.removeAttribute('data-ag-wc-freedrag');
     el.style.transform = '';
   });
   return { removed };
@@ -388,6 +454,8 @@ module.exports = {
   saveConfig,
   resolveHostPluginConfigPath,
   createWatcherEnabledReader,
+  detectClaudeStudioInstalled,
+  readHostThemeHint,
   readActivePorts,
   isAntigravityPageTarget,
   listPages,

@@ -1,4 +1,4 @@
-// Zero-tool MCP Stdio lifecycle host for Gemini Companion (agy-gemini-companion).
+// Zero-tool MCP Stdio lifecycle host for Whale & Cat Companion (agy-whale-cat-companion).
 // - Exposes 0 tools (`tools/list -> []`) so it consumes 0 context tokens.
 // - Automatically starts & supervises `src/inject.js --watch` when Antigravity enables the plugin.
 // - Cleanly tears down all DOM overlays & companions when the plugin is disabled or Antigravity exits.
@@ -27,7 +27,7 @@ function handleMcpJsonRpcMessage(msg, version = cdp.PLUGIN_VERSION) {
       result: {
         protocolVersion,
         capabilities: { tools: {} },
-        serverInfo: { name: 'agy-gemini-companion-host', version },
+        serverInfo: { name: 'agy-whale-cat-companion-host', version },
       },
     };
   }
@@ -74,7 +74,6 @@ function startHost() {
     process.exit(0);
   }
 
-  // Framing supports both newline-delimited JSON and Content-Length headers
   let buf = Buffer.alloc(0);
   function sendResponse(obj) {
     if (!obj) return;

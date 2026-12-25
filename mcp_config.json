@@ -1,12 +1,12 @@
 {
   "mcpServers": {
-    "agy-gemini-companion-host": {
+    "agy-whale-cat-companion-host": {
       "command": "node",
       "args": [
         "${PLUGIN_ROOT}/plugin/mcp-host.js"
       ],
       "env": {
-        "AGY_GEMINI_COMPANION_PLUGIN_DATA": "${PLUGIN_DATA}"
+        "AGY_WHALE_CAT_PLUGIN_DATA": "${PLUGIN_DATA}"
       }
     }
   }

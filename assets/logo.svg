@@ -1,8 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Gemini Companion Logo">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Whale and Cat Companion Logo">
   <defs>
     <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#191b2b"/>
-      <stop offset="100%" stop-color="#2a2142"/>
+      <stop offset="0%" stop-color="#141a33"/>
+      <stop offset="55%" stop-color="#1f1e3d"/>
+      <stop offset="100%" stop-color="#2c214a"/>
     </linearGradient>
     <linearGradient id="catGrad" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0%" stop-color="#7f8fe9"/>
@@ -10,67 +11,73 @@
       <stop offset="100%" stop-color="#eca9ea"/>
     </linearGradient>
   </defs>
-  <rect x="16" y="16" width="224" height="224" rx="52" fill="url(#bgGrad)"/>
+  <rect x="20" y="20" width="216" height="216" rx="48" fill="url(#bgGrad)"/>
   <g shape-rendering="crispEdges">
-    <!-- Tail -->
-    <rect x="52" y="156" width="22" height="16" fill="#cf94f0"/>
-    <rect x="40" y="142" width="18" height="18" fill="#df9eed"/>
-    <rect x="34" y="124" width="18" height="20" fill="#f0b2ee"/>
-    <rect x="42" y="112" width="16" height="14" fill="#f9d2f7"/>
-    <!-- Ahoge -->
-    <rect x="120" y="66" width="14" height="18" fill="#7a8ce8"/>
-    <rect x="126" y="54" width="14" height="14" fill="#8d99f0"/>
-    <rect x="136" y="48" width="12" height="10" fill="#a2abf5"/>
-    <!-- Left Ear -->
-    <rect x="74" y="66" width="38" height="20" fill="#7a8ce8"/>
-    <rect x="80" y="54" width="26" height="14" fill="#7587e5"/>
-    <rect x="86" y="44" width="14" height="12" fill="#6e80e0"/>
-    <rect x="84" y="64" width="18" height="18" fill="#fae3ef"/>
-    <rect x="88" y="56" width="10" height="10" fill="#ffffff"/>
-    <!-- Right Ear -->
-    <rect x="148" y="66" width="38" height="20" fill="#7a8ce8"/>
-    <rect x="174" y="66" width="12" height="20" fill="#6571c8"/>
-    <rect x="154" y="54" width="26" height="14" fill="#7587e5"/>
-    <rect x="160" y="44" width="14" height="12" fill="#6e80e0"/>
-    <rect x="158" y="64" width="18" height="18" fill="#fae3ef"/>
-    <rect x="162" y="56" width="10" height="10" fill="#ffffff"/>
-    <!-- Torso -->
-    <rect x="76" y="84" width="98" height="90" fill="url(#catGrad)"/>
-    <rect x="174" y="84" width="12" height="90" fill="#9a72cf"/>
-    <!-- Side Paws -->
-    <rect x="58" y="132" width="18" height="26" fill="#da9ced"/>
-    <rect x="186" y="132" width="18" height="26" fill="#c483c9"/>
-    <!-- 4 Legs -->
-    <rect x="82" y="174" width="16" height="28" fill="#eeaee9"/>
-    <rect x="108" y="174" width="16" height="28" fill="#eeaee9"/>
-    <rect x="138" y="174" width="16" height="28" fill="#eeaee9"/>
-    <rect x="164" y="174" width="16" height="28" fill="#cc88c8"/>
-    <rect x="84" y="194" width="12" height="8" fill="#fae0f8"/>
-    <rect x="110" y="194" width="12" height="8" fill="#fae0f8"/>
-    <rect x="140" y="194" width="12" height="8" fill="#fae0f8"/>
-    <!-- Heterochromia Eyes (Left Magenta + Right Gold) -->
-    <rect x="92" y="110" width="22" height="20" fill="#d930c4"/>
-    <rect x="92" y="110" width="22" height="6" fill="#591254"/>
-    <rect x="96" y="118" width="8" height="8" fill="#ff9af5"/>
-    <rect x="148" y="110" width="22" height="20" fill="#f5bc16"/>
-    <rect x="148" y="110" width="22" height="6" fill="#7a4a00"/>
-    <rect x="152" y="118" width="8" height="8" fill="#fff3a8"/>
-    <!-- Blush & Mouth -->
-    <rect x="82" y="134" width="12" height="8" fill="#ff80b2" opacity="0.65"/>
-    <rect x="168" y="134" width="12" height="8" fill="#ff80b2" opacity="0.65"/>
-    <rect x="126" y="134" width="10" height="6" fill="#6b427a"/>
-    <!-- Gemini 4-Pointed Star Hairpin -->
-    <rect x="176" y="68" width="12" height="54" fill="#e3ae3b"/>
-    <rect x="155" y="89" width="54" height="12" fill="#e3ae3b"/>
-    <rect x="167" y="80" width="30" height="30" fill="#f0c85d"/>
-    <rect x="171" y="84" width="11" height="11" fill="#9de3ff"/>
-    <rect x="182" y="84" width="11" height="11" fill="#ffffff"/>
-    <rect x="171" y="95" width="11" height="11" fill="#c496ff"/>
-    <rect x="182" y="95" width="11" height="11" fill="#f3a4f5"/>
+    <!-- Horizontal Water Surface Line -->
+    <rect x="34" y="182" width="188" height="10" fill="#4D6BFE" opacity="0.52"/>
+    <rect x="44" y="178" width="168" height="6" fill="#A5CDFF" opacity="0.82"/>
+    <rect x="58" y="176" width="28" height="4" fill="#ffffff" opacity="0.92"/>
+    <rect x="114" y="176" width="32" height="4" fill="#e4f2ff" opacity="0.90"/>
+    <rect x="170" y="176" width="24" height="4" fill="#ffffff" opacity="0.88"/>
+
+    <!-- Option A: Flat #4D6BFE Square DeepSeek Whale (Right, exact Cat-matched square torso) -->
+    <!-- Water Spout -->
+    <rect x="164" y="90" width="8" height="18" fill="#8fd6ff"/>
+    <rect x="150" y="82" width="12" height="8" fill="#d8f3ff"/>
+    <rect x="174" y="82" width="12" height="8" fill="#d8f3ff"/>
+    <rect x="142" y="90" width="8" height="8" fill="#ffffff"/>
+    <rect x="186" y="90" width="8" height="8" fill="#ffffff"/>
+    <!-- Forked Tail -->
+    <rect x="200" y="138" width="14" height="14" fill="#4D6BFE"/>
+    <rect x="210" y="122" width="16" height="14" fill="#4D6BFE"/>
+    <rect x="210" y="148" width="16" height="12" fill="#3A54D6"/>
+    <!-- Square Flat Body -->
+    <rect x="134" y="110" width="60" height="58" fill="#4D6BFE"/>
+    <rect x="194" y="110" width="8" height="58" fill="#3A54D6"/>
+    <!-- Symmetric Side Fins -->
+    <rect x="122" y="138" width="12" height="16" fill="#4D6BFE"/>
+    <rect x="202" y="138" width="10" height="16" fill="#3A54D6"/>
+    <!-- Symmetric Belly -->
+    <rect x="142" y="156" width="52" height="14" fill="#EAF2FF"/>
+    <!-- Symmetric Pixel Eyes + Smile + Blush -->
+    <rect x="144" y="126" width="12" height="12" fill="#141413"/>
+    <rect x="146" y="128" width="4" height="4" fill="#ffffff"/>
+    <rect x="180" y="126" width="12" height="12" fill="#141413"/>
+    <rect x="182" y="128" width="4" height="4" fill="#ffffff"/>
+    <rect x="164" y="140" width="10" height="4" fill="#1E327A"/>
+    <rect x="138" y="140" width="8" height="5" fill="#ff9bc3" opacity="0.55"/>
+    <rect x="190" y="140" width="8" height="5" fill="#ff9bc3" opacity="0.55"/>
+
+    <!-- Purple Gemini Pixel Cat (Left) -->
+    <rect x="74" y="76" width="8" height="12" fill="#7a8ce8"/>
+    <rect x="78" y="68" width="8" height="10" fill="#9ba4f3"/>
+    <rect x="46" y="84" width="24" height="14" fill="#7a8ce8"/>
+    <rect x="52" y="74" width="14" height="10" fill="#7587e5"/>
+    <rect x="54" y="84" width="10" height="10" fill="#fae3ef"/>
+    <rect x="92" y="84" width="24" height="14" fill="#7a8ce8"/>
+    <rect x="96" y="74" width="14" height="10" fill="#7587e5"/>
+    <rect x="98" y="84" width="10" height="10" fill="#fae3ef"/>
+    <rect x="48" y="96" width="66" height="62" fill="url(#catGrad)"/>
+    <rect x="106" y="96" width="8" height="62" fill="#9a72cf"/>
+    <rect x="52" y="158" width="12" height="18" fill="#eeaee9"/>
+    <rect x="70" y="158" width="12" height="18" fill="#eeaee9"/>
+    <rect x="88" y="158" width="12" height="18" fill="#eeaee9"/>
+    <rect x="102" y="158" width="10" height="18" fill="#cc88c8"/>
+    <rect x="58" y="116" width="14" height="13" fill="#d930c4"/>
+    <rect x="58" y="116" width="14" height="4" fill="#591254"/>
+    <rect x="61" y="121" width="5" height="5" fill="#ff9af5"/>
+    <rect x="90" y="116" width="14" height="13" fill="#f5bc16"/>
+    <rect x="90" y="116" width="14" height="4" fill="#7a4a00"/>
+    <rect x="93" y="121" width="5" height="5" fill="#fff3a8"/>
+    <rect x="108" y="88" width="8" height="30" fill="#e3ae3b"/>
+    <rect x="97" y="99" width="30" height="8" fill="#e3ae3b"/>
+    <rect x="104" y="95" width="16" height="16" fill="#fce396"/>
+    <rect x="108" y="99" width="8" height="8" fill="#ffffff"/>
+
     <!-- Floating Sparkles -->
-    <rect x="206" y="54" width="6" height="18" fill="#f5bc16"/>
-    <rect x="200" y="60" width="18" height="6" fill="#f5bc16"/>
-    <rect x="48" y="72" width="5" height="15" fill="#9de3ff"/>
-    <rect x="43" y="77" width="15" height="5" fill="#9de3ff"/>
+    <rect x="42" y="52" width="5" height="15" fill="#f5bc16"/>
+    <rect x="37" y="57" width="15" height="5" fill="#f5bc16"/>
+    <rect x="202" y="54" width="5" height="15" fill="#9de3ff"/>
+    <rect x="197" y="59" width="15" height="5" fill="#9de3ff"/>
   </g>
 </svg>

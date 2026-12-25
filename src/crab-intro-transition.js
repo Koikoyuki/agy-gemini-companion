@@ -1,8 +1,9 @@
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.__agGcIntroTransition = factory();
+  else root.__agWcCrabIntroTransition = factory();
 })(typeof globalThis !== 'undefined' ? globalThis : window, function () {
-  // Full 6-Act Mask-Erasure Startup Transition for Gemini Companion (agy-gemini-companion):
+  // Full 6-Act Mask-Erasure Startup & Claude Studio Switch Transition
+  // Bundled in Whale & Cat Companion (agy-whale-cat-companion) for automatic Claude Studio integration:
   // 1. Pixel Clawd peeks from right edge & knocks twice on the original Antigravity UI.
   // 2. GPU-blitted top-to-bottom 3-layer dense white code fills into a pure white frost mask.
   //    At WHITE_FULL, onRevealReady() silently enables the themed UI behind the white mask.
@@ -11,14 +12,13 @@
   // 5. Water-paced 2-ring blue code ripple expands from Clawd's perch:
   //    Wave 1 (light sky-blue) glides over frost -> Wave 2 (deep cobalt) erases remaining mask.
   // 6. (When showCat === true) Fused Gemini Cat entrance from BELOW her progress rail:
-  //    Version A's shy peek & glance at Clawd -> Version C's nimble mini-hop ->
-  //    Version B's wide-spreading 12-star Gemini pixel burst -> soft landing & wave!
+  //    Shy peek & glance at Clawd -> nimble mini-hop -> wide-spreading 12-star Gemini pixel burst -> wave!
 
-  const OVERLAY_CLASS = 'ag-gc-intro-overlay';
-  const ACTIVE_CRAB_ATTR = 'data-ag-gc-intro-crab-hidden';
-  const ACTIVE_CAT_ATTR = 'data-ag-gc-intro-cat-hidden';
-  const GATE_ATTR = 'data-ag-gc-intro-gate';
-  const REVEAL_EVENT = 'ag-gc-intro-reveal';
+  const OVERLAY_CLASS = 'ag-wc-crab-intro-overlay';
+  const ACTIVE_CRAB_ATTR = 'data-ag-wc-intro-crab-hidden';
+  const ACTIVE_CAT_ATTR = 'data-ag-wc-intro-cat-hidden';
+  const GATE_ATTR = 'data-ag-wc-intro-gate';
+  const REVEAL_EVENT = 'ag-wc-intro-reveal';
   const DEFAULT_MAX_FRAME_DT = 0.05;
   const GLYPHS = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
 
@@ -43,7 +43,6 @@
     TOTAL_WITH_CAT: 10.11,
   });
 
-  // 12-star wide-spreading Gemini pixel burst (approved fused custom version!)
   const STAR_BURST = [
     { delay: 0.00, vx: -22.5, vy: -14.5, g: 13.0, size: 0.90, color: '#f5bc16', life: 0.96, ox: -2.5, oy: -2.0 },
     { delay: 0.02, vx:  23.5, vy: -15.5, g: 13.5, size: 0.95, color: '#d930c4', life: 0.98, ox:  2.5, oy: -2.5 },
@@ -134,12 +133,11 @@
       }
     } catch {}
 
-    // Measure live Gemini Cat coordinates for pixel-accurate Act 6 handoff!
     let catX = perchX - 72;
     let catRailY = perchY + crabScale * 5.2;
     const catScale = 3.2;
     try {
-      const catEl = doc.querySelector('.ag-gc-gemini-cat');
+      const catEl = doc.querySelector('.ag-wc-gemini-cat') || doc.querySelector('.ag-gc-gemini-cat');
       if (catEl && typeof catEl.getBoundingClientRect === 'function') {
         const kr = catEl.getBoundingClientRect();
         if (isValidRect(kr) && kr.right > 0 && kr.left < W && kr.bottom > 0 && kr.top < H) {
@@ -291,7 +289,7 @@
     const PRE_DASH_DUR = fromSwitch ? 0.62 : 0;
     const onRevealReady = typeof opts?.onRevealReady === 'function' ? opts.onRevealReady : () => {};
     const onFinish = typeof opts?.onFinish === 'function' ? opts.onFinish : () => {};
-    const catMod = (opts && opts.catMod) || globalThis.__agGcGeminiCat;
+    const catMod = (opts && opts.catMod) || globalThis.__agWcGeminiCat;
     const maxFrameDt = typeof opts?.maxFrameDt === 'number' && opts.maxFrameDt >= 0 ? opts.maxFrameDt : DEFAULT_MAX_FRAME_DT;
 
     function dispatchRevealEvent(reason) {
@@ -305,7 +303,7 @@
     }
 
     if (!canRunTransition(win, doc)) {
-      if (win) win.__agGcIntroWhiteCovered = true;
+      if (win) win.__agWcIntroWhiteCovered = true;
       try { doc?.documentElement?.removeAttribute?.(GATE_ATTR); } catch {}
       try { onRevealReady(); } catch {}
       dispatchRevealEvent('fallback');
@@ -324,15 +322,16 @@
     const scopedStyle = doc.createElement('style');
     scopedStyle.textContent =
       `html[${ACTIVE_CRAB_ATTR}="1"] .ag-cs-crab{visibility:hidden!important;}` +
-      `html[${ACTIVE_CAT_ATTR}="1"] .ag-gc-gemini-cat{visibility:hidden!important;}` +
+      `html[${ACTIVE_CAT_ATTR}="1"] .ag-wc-gemini-cat,html[${ACTIVE_CAT_ATTR}="1"] .ag-gc-gemini-cat{visibility:hidden!important;}` +
       `html[${GATE_ATTR}="waiting"] .ag-cs-crab,` +
       `html[${GATE_ATTR}="waiting"] .ag-cs-home-panel,` +
       `html[${GATE_ATTR}="waiting"] .ag-cs-home-ripple,` +
+      `html[${GATE_ATTR}="waiting"] .ag-wc-gemini-cat,` +
       `html[${GATE_ATTR}="waiting"] .ag-gc-gemini-cat{visibility:hidden!important;}` +
-      `.ag-gc-intro-skip-zone{position:fixed;top:38px;right:14px;width:124px;height:44px;display:flex;align-items:flex-start;justify-content:flex-end;pointer-events:auto;z-index:2;}` +
-      `.ag-gc-intro-skip-btn{opacity:0;transform:translateY(-3px);transition:opacity 180ms ease,transform 180ms ease,background-color 150ms ease;pointer-events:auto;cursor:pointer;border:1px solid rgba(15,23,42,0.16);background:rgba(255,255,255,0.88);color:#2b2523;border-radius:999px;padding:5px 12px;font:600 12px/1.2 system-ui,-apple-system,"Microsoft YaHei",sans-serif;box-shadow:0 4px 14px rgba(15,23,42,0.12);backdrop-filter:blur(8px);}` +
-      `.ag-gc-intro-skip-zone:hover .ag-gc-intro-skip-btn,.ag-gc-intro-skip-btn:focus-visible{opacity:1;transform:translateY(0);}` +
-      `.ag-gc-intro-skip-btn:hover{background:#ffffff;border-color:#d97757;color:#d97757;}`;
+      `.ag-wc-crab-intro-skip-zone{position:fixed;top:38px;right:14px;width:124px;height:44px;display:flex;align-items:flex-start;justify-content:flex-end;pointer-events:auto;z-index:2;}` +
+      `.ag-wc-crab-intro-skip-btn{opacity:0;transform:translateY(-3px);transition:opacity 180ms ease,transform 180ms ease,background-color 150ms ease;pointer-events:auto;cursor:pointer;border:1px solid rgba(15,23,42,0.16);background:rgba(255,255,255,0.88);color:#2b2523;border-radius:999px;padding:5px 12px;font:600 12px/1.2 system-ui,-apple-system,"Microsoft YaHei",sans-serif;box-shadow:0 4px 14px rgba(15,23,42,0.12);backdrop-filter:blur(8px);}` +
+      `.ag-wc-crab-intro-skip-zone:hover .ag-wc-crab-intro-skip-btn,.ag-wc-crab-intro-skip-btn:focus-visible{opacity:1;transform:translateY(0);}` +
+      `.ag-wc-crab-intro-skip-btn:hover{background:#ffffff;border-color:#d97757;color:#d97757;}`;
     host.appendChild(scopedStyle);
 
     const veilCanvas = doc.createElement('canvas');
@@ -344,9 +343,9 @@
     host.appendChild(fxCanvas);
 
     const skipZone = doc.createElement('div');
-    skipZone.className = 'ag-gc-intro-skip-zone';
+    skipZone.className = 'ag-wc-crab-intro-skip-zone';
     const skipBtn = doc.createElement('button');
-    skipBtn.className = 'ag-gc-intro-skip-btn';
+    skipBtn.className = 'ag-wc-crab-intro-skip-btn';
     skipBtn.type = 'button';
     skipBtn.textContent = '跳过动画';
     skipBtn.setAttribute('aria-label', '跳过启动过渡动画');
@@ -358,7 +357,7 @@
     const fxCtx = fxCanvas.getContext('2d');
     if (!veilCtx || !fxCtx) {
       try { host.remove(); } catch {}
-      if (win) win.__agGcIntroWhiteCovered = true;
+      if (win) win.__agWcIntroWhiteCovered = true;
       try { doc.documentElement.removeAttribute(GATE_ATTR); } catch {}
       try { onRevealReady(); } catch {}
       dispatchRevealEvent('no-ctx');
@@ -556,7 +555,6 @@
         });
       }
 
-      // Reset prebake mask; layers bake 1 per frame during Act 1 to avoid startup stutter
       bakedMask = 0;
       targets = measureDomTargets(doc, W, H);
       rebuildWipePath();
@@ -637,7 +635,6 @@
         return false;
       }
 
-      // Acts 3-5: Pure white frost mask -> tight composer wipe -> Wave 2 mask erase!
       const waveP = allowErase ? clamp((t - TIMING.HOP2_LAND) / (TIMING.WAVE_END - TIMING.HOP2_LAND), 0, 1) : 0;
       const { r2: waveR2 } = allowErase ? getWaveRadii(waveP) : { r2: 0 };
       const maskFade = allowErase && t > TIMING.WAVE_END - 0.16
@@ -717,26 +714,43 @@
       if (intensity <= 0.01 || waveR1 <= 2) return;
       ctx.save();
       ctx.textBaseline = 'middle';
+      const xlarge = W > 1500;
       const large = W > 1100;
-      const cw = large ? 8.2 : 6.4, ch = large ? 14.0 : 11.2;
+      const cw = xlarge ? 10.2 : large ? 8.6 : 6.6;
+      const ch = xlarge ? 16.0 : large ? 14.2 : 11.4;
       const band1 = large ? 26 : 20, band2 = large ? 34 : 26;
       const outerLimit = waveR1 * 1.10 + band1;
       const innerLimit = Math.max(0, (waveR2 > 0 ? waveR2 : waveR1) * 0.84 - band2);
+      const outerSq = outerLimit * outerLimit;
+      const innerSq = innerLimit * innerLimit;
       const minX = Math.max(2, Math.floor((ox - outerLimit) / cw) * cw);
       const maxX = Math.min(W - 4, ox + outerLimit);
       const minY = Math.max(6, Math.floor((oy - outerLimit) / ch) * ch);
       const maxY = Math.min(H - 4, oy + outerLimit);
       const tick = Math.floor(t * 6);
+      const tick1 = tick * 0.15;
+      const tick2 = tick * 0.2;
       ctx.font = large
         ? '700 10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
         : '700 8.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
 
+      let lastColor = '';
+      const setColor = (hex) => {
+        if (lastColor !== hex) {
+          lastColor = hex;
+          ctx.fillStyle = hex;
+        }
+      };
+
       for (let y = minY; y <= maxY; y += ch) {
         const dy = y - oy, dy2 = dy * dy;
+        if (dy2 > outerSq) continue;
+        const yHash = y * 0.83;
         for (let x = minX; x <= maxX; x += cw) {
           const dx = x - ox;
-          const dist = Math.sqrt(dx * dx + dy2);
-          if (dist > outerLimit || dist < innerLimit) continue;
+          const distSq = dx * dx + dy2;
+          if (distSq > outerSq || distSq < innerSq) continue;
+          const dist = Math.sqrt(distSq);
           const ang = Math.atan2(dy, dx);
           const patch = 0.60 + 0.40 * Math.sin(x * 0.045 + y * 0.04) * Math.cos(x * 0.025 - y * 0.052);
           let c1 = 0;
@@ -750,14 +764,21 @@
           if (c2 > 0.06 && c2 >= c1 * 0.85) {
             const alpha = clamp(c2 * intensity * (0.76 + 0.44 * patch), 0, 0.96);
             if (alpha > 0.07) {
-              ctx.fillStyle = c2 > 0.46 ? `rgba(34, 86, 198, ${alpha.toFixed(2)})` : `rgba(68, 118, 218, ${(alpha * 0.88).toFixed(2)})`;
-              ctx.fillText(GLYPHS[Math.floor(hash2(x * 0.41 + tick * 0.2, y * 0.83) * 62)], x, y);
+              if (c2 > 0.46) {
+                setColor('#2256c6');
+                ctx.globalAlpha = alpha;
+              } else {
+                setColor('#4476da');
+                ctx.globalAlpha = alpha * 0.88;
+              }
+              ctx.fillText(GLYPHS[Math.floor(hash2(x * 0.41 + tick2, yHash) * 62)], x, y);
             }
           } else if (c1 > 0.07) {
             const alpha = clamp(c1 * intensity * 0.56 * (0.65 + 0.45 * patch), 0, 0.62);
             if (alpha > 0.06) {
-              ctx.fillStyle = `rgba(120, 162, 236, ${alpha.toFixed(2)})`;
-              ctx.fillText(GLYPHS[Math.floor(hash2(x * 0.41 + tick * 0.15, y * 0.83) * 62)], x, y);
+              setColor('#78a2ec');
+              ctx.globalAlpha = alpha;
+              ctx.fillText(GLYPHS[Math.floor(hash2(x * 0.41 + tick1, yHash) * 62)], x, y);
             }
           }
         }
@@ -765,7 +786,6 @@
       ctx.restore();
     }
 
-    // ── Act 6: Approved Fused Gemini Cat Entrance (A peek + C nimble hop + Wide 12-Star B Burst!) ──
     function drawCatFusedEntrance(ctx, t) {
       if (!showCat || !catMod || t < TIMING.CAT_ENTER_START) return;
       const et = t - TIMING.CAT_ENTER_START;
@@ -817,7 +837,6 @@
         arms = et < 2.20 ? 'wave' : 'idle';
       }
 
-      // Clip cat body cleanly above railY so she emerges genuinely from below the progress rail!
       ctx.save();
       ctx.beginPath();
       ctx.rect(0, 0, W, railY + 1);
@@ -831,7 +850,6 @@
       if (showGripPaws) catMod.drawRailPaws(ctx, cx, railY, p, pawLift);
       ctx.restore();
 
-      // Unclipped wide 12-star Gemini pixel burst soaring far & wide before fading!
       if (et >= 1.04) {
         const burstT = et - 1.04;
         const originY = railY - p * 3.0;
@@ -852,12 +870,10 @@
       }
     }
 
-    // ── Pre-switch Act 0: Clawd dashes rapidly right off-screen before peeking back in to knock ──
     function drawPreSwitchDash(ctx, rawT) {
       if (!fromSwitch || rawT < 0 || rawT >= PRE_DASH_DUR) return;
       const { crabScale, perchX, perchY, catX, catRailY, catScale } = targets;
 
-      // Keep Gemini Cat perched calmly watching Clawd sprint off to the right
       if (showCat && catMod) {
         const restCy = catRailY - catScale * 5.5;
         ctx.save();
@@ -897,7 +913,6 @@
         sy = 0.94;
         walkPhase = (rawT - crouchDur) * 48;
 
-        // Trailing pixel dust puffs behind Clawd's scurrying feet
         for (let i = 0; i < 5; i++) {
           const spawnQ = 0.02 + i * 0.13;
           const age = q - spawnQ;
@@ -927,7 +942,6 @@
       });
     }
 
-    // ── Switch-mode Cat Exit: Startled by Clawd's knocks & tumbles backward behind the composer rail ──
     function drawCatKnockTumble(ctx, t) {
       if (!fromSwitch || !showCat || !catMod || t < 0 || t >= TIMING.KNOCK2 + 0.50) return;
       const cx = targets.catX;
@@ -987,7 +1001,6 @@
         }
       }
 
-      // Clip cleanly at railY + 1 so Cat genuinely tumbles behind the composer input box!
       ctx.save();
       ctx.beginPath();
       ctx.rect(0, 0, W, railY + 1);
@@ -1004,7 +1017,6 @@
       if (showSlipPaws) catMod.drawRailPaws(ctx, cx, railY, p, slipLift);
       ctx.restore();
 
-      // Unclipped startled pixel "!" & tiny panic sparks
       if (showExclaim && exclaimAlpha > 0.04) {
         ctx.save();
         ctx.globalAlpha = exclaimAlpha;
@@ -1076,7 +1088,6 @@
         });
       }
 
-      // Draw Canvas Clawd until Wave finishes, then seamlessly hand off to live DOM Clawd!
       if (t >= TIMING.HOP_TO_PERCH && t < TIMING.WAVE_END) {
         let cx = perchX, cy = perchY, pose = 'idle', sx = 1, sy = 1, curScale = crabScale, eyeOffsetX = 0, blink = false;
         if (t < TIMING.PAUSE_START) {
@@ -1120,7 +1131,6 @@
         drawPixelClawd(fxCtx, cx, cy, curScale, { pose, facing: 1, rot: 0, armPhase: t * 4, walkPhase: 0, squashX: sx, squashY: sy, eyeOffsetX, blink });
       }
 
-      // Act 6: Fused Gemini Cat Entrance emerging from behind her progress rail!
       drawCatFusedEntrance(fxCtx, t);
 
       fxCtx.restore();
@@ -1149,7 +1159,7 @@
     function triggerRevealOnce(reason = 'white-covered') {
       if (revealed) return;
       revealed = true;
-      if (win) win.__agGcIntroWhiteCovered = true;
+      if (win) win.__agWcIntroWhiteCovered = true;
       try { doc.documentElement.setAttribute(GATE_ATTR, 'white-covered'); } catch {}
       try { doc.documentElement.setAttribute(ACTIVE_CRAB_ATTR, '1'); } catch {}
       try { doc.documentElement.setAttribute(ACTIVE_CAT_ATTR, '1'); } catch {}
@@ -1189,8 +1199,7 @@
     try { doc.addEventListener('keydown', onKeyDown, true); } catch {}
     try { doc.addEventListener('visibilitychange', onVisChange); } catch {}
 
-    // Hold beautifier UI behind white-cover gate & hide live pets until white covers screen
-    if (win) win.__agGcIntroWhiteCovered = false;
+    if (win) win.__agWcIntroWhiteCovered = false;
     try { doc.documentElement.setAttribute(GATE_ATTR, 'waiting'); } catch {}
     try { doc.documentElement.setAttribute(ACTIVE_CAT_ATTR, '1'); } catch {}
     if (fromSwitch) {
@@ -1220,11 +1229,9 @@
         clearBodyShake();
       }
 
-      // Draw veil & fx FIRST so the screen is guaranteed covered by solid white BEFORE revealing beautifier UI!
       const whiteOpaqueNow = drawVeil(t, revealed);
       drawFx(t, rawT);
 
-      // Reveal ONLY after at least 1 solid opaque white cover frame has been drawn & presented to the screen!
       if (!revealed) {
         if (whiteCoverFrames >= 1) {
           triggerRevealOnce('white-covered');
@@ -1239,7 +1246,6 @@
         rebuildWipePath();
       }
 
-      // Hand off Clawd right as the blue wave clears, keeping Gemini Cat hidden until Act 6 finishes!
       if (t >= TIMING.WAVE_END && !crabUnhidden) {
         crabUnhidden = true;
         try { doc.documentElement.removeAttribute(ACTIVE_CRAB_ATTR); } catch {}

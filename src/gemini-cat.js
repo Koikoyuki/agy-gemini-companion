@@ -1,12 +1,12 @@
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.__agGcGeminiCat = factory();
+  else root.__agWcGeminiCat = factory();
 })(typeof globalThis !== 'undefined' ? globalThis : window, function () {
   // Gemini Pixel Cat Companion + Shared Free-Drag / Gravity-Drop / Return-Home Physics
-  // Standalone plugin module for Gemini Companion (agy-gemini-companion).
+  // Standalone plugin module for Whale & Cat Companion (agy-whale-cat-companion).
 
-  const CAT_CLASS = 'ag-gc-gemini-cat';
-  const CAT_STYLE_ID = 'ag-gc-gemini-cat-css';
+  const CAT_CLASS = 'ag-wc-gemini-cat';
+  const CAT_STYLE_ID = 'ag-wc-gemini-cat-css';
   const GRAVITY = 1320;
   const HOLD_DRAG_MS = 190;
   const MOVE_DRAG_PX = 5;
@@ -28,56 +28,152 @@
 
   function ensureStyles(doc) {
     if (!doc || !doc.head) return;
-    if (doc.getElementById && doc.getElementById(CAT_STYLE_ID)) return;
-    const style = doc.createElement('style');
-    style.id = CAT_STYLE_ID;
-    style.textContent =
-      `.${CAT_CLASS}{position:absolute;right:64px;bottom:calc(100% + var(--ag-cs-crab-lift, 0px));z-index:8;width:122px;height:88px;pointer-events:none;user-select:none;transition:opacity 120ms ease,bottom 160ms ease;will-change:transform;}` +
+    let style = doc.getElementById && doc.getElementById(CAT_STYLE_ID);
+    const css =
+      `.${CAT_CLASS}{position:absolute;right:76px;bottom:calc(100% + var(--ag-cs-crab-lift, 0px));z-index:12!important;width:122px;height:88px;pointer-events:none;user-select:none;transition:opacity 120ms ease,bottom 160ms ease,right 180ms ease;will-change:transform;}` +
       `.${CAT_CLASS}[data-solo="1"]{right:4px;}` +
-      `[data-ag-cs-crab-lifted="1"] .${CAT_CLASS}{z-index:14;}` +
+      `.${CAT_CLASS}[data-coexist-cs="1"][data-has-clawd="1"]{right:64px;}` +
+      `.${CAT_CLASS}[data-coexist-cs="1"][data-has-clawd="0"]{right:4px;}` +
+      `[data-ag-cs-crab-lifted="1"] .${CAT_CLASS}{z-index:14!important;}` +
       `[data-testid="agent-input-box"][data-ag-cs-crab-tucked="1"] .${CAT_CLASS}{opacity:0!important;pointer-events:none!important;}` +
-      `html[data-ag-gc-intro-cat-hidden="1"] .${CAT_CLASS}{visibility:hidden!important;}` +
+      `html[data-ag-wc-intro-cat-hidden="1"] .${CAT_CLASS}{visibility:hidden!important;}` +
       `.${CAT_CLASS}-canvas{position:absolute;inset:0;width:100%;height:100%;display:block;image-rendering:pixelated;pointer-events:none;}` +
       `.${CAT_CLASS}-hit{position:absolute;left:31px;top:34px;width:54px;height:52px;pointer-events:auto;touch-action:none;cursor:grab;}` +
       `.${CAT_CLASS}[data-drag-enabled="0"] .${CAT_CLASS}-hit{cursor:pointer;}` +
-      `.${CAT_CLASS}[data-dragging="1"]{z-index:2147483000!important;transition:none!important;}` +
+      `.${CAT_CLASS}[data-dragging="1"],[data-ag-cs-crab-lifted="1"] .${CAT_CLASS}[data-dragging="1"]{z-index:2147483000!important;transition:none!important;will-change:transform;}` +
       `.${CAT_CLASS}[data-dragging="1"] .${CAT_CLASS}-hit{cursor:grabbing;}` +
-      `.${CAT_CLASS}[data-returning="1"]{z-index:2147483000!important;transition:none!important;}` +
-      `.ag-cs-crab[data-ag-gc-freedrag="1"]{z-index:2147483000!important;transition:none!important;}` +
-      `.ag-cs-crab[data-ag-gc-freedrag="1"] .ag-cs-crab-hit{cursor:grabbing;}` +
-      `.ag-gc-pet-dust{position:fixed;pointer-events:none;z-index:2147482999;border-radius:1px;will-change:transform,opacity;}`;
-    doc.head.appendChild(style);
+      `.${CAT_CLASS}[data-returning="1"],[data-ag-cs-crab-lifted="1"] .${CAT_CLASS}[data-returning="1"]{z-index:2147483000!important;transition:none!important;will-change:transform;}` +
+      `.ag-cs-crab[data-ag-wc-freedrag="1"],[data-ag-cs-crab-lifted="1"] .ag-cs-crab[data-ag-wc-freedrag="1"]{z-index:2147483000!important;transition:none!important;will-change:transform;}` +
+      `.ag-cs-crab[data-ag-wc-freedrag="1"] .ag-cs-crab-hit{cursor:grabbing;}` +
+      `.ag-wc-pet-dust-canvas{position:fixed;inset:0;width:100vw;height:100vh;display:block;pointer-events:none;z-index:2147482999;contain:strict;}`;
+    if (!style) {
+      style = doc.createElement('style');
+      style.id = CAT_STYLE_ID;
+      style.textContent = css;
+      doc.head.appendChild(style);
+    } else if (style.textContent !== css) {
+      style.textContent = css;
+    }
+  }
+
+  // Single pooled Canvas2D dust/splash layer per document
+  const dustLayers = typeof WeakMap === 'function' ? new WeakMap() : null;
+
+  function getOrCreateDustLayer(doc, win) {
+    if (!doc || !doc.body || !win || typeof win.requestAnimationFrame !== 'function') return null;
+    let layer = dustLayers ? dustLayers.get(doc) : null;
+    if (layer && layer.canvas && layer.canvas.parentNode === doc.body) return layer;
+
+    const canvas = doc.createElement('canvas');
+    canvas.className = 'ag-wc-pet-dust-canvas';
+    canvas.setAttribute('aria-hidden', 'true');
+    canvas.setAttribute('data-ag-no-i18n', '');
+    const ctx = typeof canvas.getContext === 'function' ? canvas.getContext('2d') : null;
+    if (!ctx) return null;
+
+    doc.body.appendChild(canvas);
+    layer = {
+      doc, win, canvas, ctx,
+      particles: [],
+      rafId: 0, lastTs: 0, w: 0, h: 0, dpr: 1,
+    };
+    if (dustLayers) dustLayers.set(doc, layer);
+    return layer;
+  }
+
+  function destroyDustLayer(doc) {
+    if (!doc || !dustLayers) return;
+    const layer = dustLayers.get(doc);
+    if (!layer) return;
+    if (layer.rafId && layer.win && typeof layer.win.cancelAnimationFrame === 'function') {
+      try { layer.win.cancelAnimationFrame(layer.rafId); } catch {}
+    }
+    layer.rafId = 0;
+    layer.lastTs = 0;
+    layer.particles.length = 0;
+    try { layer.canvas?.remove?.(); } catch {}
+    dustLayers.delete(doc);
+  }
+
+  function stepDustLayer(layer, now) {
+    const { ctx, canvas, particles, win } = layer;
+    if (!canvas.parentNode) {
+      layer.rafId = 0;
+      layer.lastTs = 0;
+      particles.length = 0;
+      return;
+    }
+    const dtMs = layer.lastTs ? Math.min(Math.max(0, now - layer.lastTs), 50) : 16;
+    layer.lastTs = now;
+
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (!particles.length) {
+      layer.rafId = 0;
+      layer.lastTs = 0;
+      return;
+    }
+    ctx.scale(layer.dpr, layer.dpr);
+
+    let write = 0;
+    for (let i = 0; i < particles.length; i++) {
+      const pt = particles[i];
+      pt.age += dtMs;
+      if (pt.age >= pt.maxLife) continue;
+      const s = pt.age / 1000;
+      const p = pt.age / pt.maxLife;
+      const px = pt.x + pt.vx * s;
+      const py = pt.y + pt.vy * s + 75 * s * s;
+      ctx.globalAlpha = 0.85 * (1 - p);
+      ctx.fillStyle = pt.color;
+      ctx.fillRect(Math.round(px), Math.round(py), pt.sz, pt.sz);
+      particles[write++] = pt;
+    }
+    particles.length = write;
+    ctx.globalAlpha = 1;
+
+    if (particles.length > 0) {
+      layer.rafId = win.requestAnimationFrame((ts) => stepDustLayer(layer, ts));
+    } else {
+      layer.rafId = 0;
+      layer.lastTs = 0;
+    }
   }
 
   function spawnDomDust(doc, win, clientX, clientY, color, count) {
-    if (!doc || !doc.body || !win || typeof win.requestAnimationFrame !== 'function') return;
+    const layer = getOrCreateDustLayer(doc, win);
+    if (!layer) return;
+    const vw = Math.max(300, win.innerWidth || doc.documentElement?.clientWidth || 1200);
+    const vh = Math.max(220, win.innerHeight || doc.documentElement?.clientHeight || 800);
+    const dpr = Math.min(win.devicePixelRatio || 1, 2);
+    if (layer.w !== vw || layer.h !== vh || layer.dpr !== dpr) {
+      layer.w = vw;
+      layer.h = vh;
+      layer.dpr = dpr;
+      layer.canvas.width = Math.round(vw * dpr);
+      layer.canvas.height = Math.round(vh * dpr);
+    }
     for (let i = 0; i < count; i++) {
-      const dot = doc.createElement('span');
-      dot.className = 'ag-gc-pet-dust';
       const sz = 3 + Math.floor(Math.random() * 2.5);
       const ang = -Math.PI * (0.15 + Math.random() * 0.7);
       const spd = 22 + Math.random() * 38;
-      const vx = Math.cos(ang) * spd;
-      const vy = Math.sin(ang) * spd * 0.55 - 8;
-      const sx = clientX + (Math.random() - 0.5) * 14;
-      const sy = clientY;
-      dot.style.cssText = `left:${Math.round(sx)}px;top:${Math.round(sy)}px;width:${sz}px;height:${sz}px;background:${color};opacity:0.85;`;
-      doc.body.appendChild(dot);
-      const born = performance.now();
-      const maxLife = 280 + Math.random() * 140;
-      const step = (now) => {
-        const age = now - born;
-        if (age >= maxLife) {
-          try { dot.remove(); } catch {}
-          return;
-        }
-        const s = age / 1000;
-        const p = age / maxLife;
-        dot.style.transform = `translate3d(${(vx * s).toFixed(1)}px,${(vy * s + 75 * s * s).toFixed(1)}px,0)`;
-        dot.style.opacity = (0.85 * (1 - p)).toFixed(2);
-        win.requestAnimationFrame(step);
-      };
-      win.requestAnimationFrame(step);
+      layer.particles.push({
+        x: clientX + (Math.random() - 0.5) * 14,
+        y: clientY,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd * 0.55 - 8,
+        sz,
+        color,
+        age: 0,
+        maxLife: 280 + Math.random() * 140,
+      });
+    }
+    if (layer.particles.length > 64) {
+      layer.particles.splice(0, layer.particles.length - 64);
+    }
+    if (!layer.rafId) {
+      layer.lastTs = 0;
+      layer.rafId = win.requestAnimationFrame((ts) => stepDustLayer(layer, ts));
     }
   }
 
@@ -161,6 +257,7 @@
       armsOverride = null,
       tailShow = 1,
       earTwitchOverride = null,
+      sleepVariant = 'A',
     } = opts || {};
 
     ctx.save();
@@ -195,7 +292,6 @@
       ctx.restore();
     };
 
-    // ── Wake Pose A: Laptop -> 炸毛惊醒 (! + bottlebrush tail + shake-off) ──
     if (isWakePoof) {
       const wt = clamp(wakeElapsed, 0, WAKE_POOF_MS / 1000);
       const footY = cy + 5.5 * p;
@@ -298,7 +394,6 @@
       return;
     }
 
-    // ── Wake Pose B: Sleeping -> 伸懒腰 (Cozy Cat Bow-Stretch) ──
     if (isWakeStretch) {
       const wt = clamp(wakeElapsed, 0, WAKE_STRETCH_MS / 1000);
       let stretch = 0;
@@ -383,7 +478,6 @@
       return;
     }
 
-    // ── Pose 1: Cozy Laptop Nap (exact Clawd-matched 18x12px var(--muted-foreground) laptop) ──
     if (isLaptop) {
       const footY = cy + 5.5 * p;
       const bodyCx = cx - p * 1.6;
@@ -443,7 +537,140 @@
       return;
     }
 
-    // ── Standard Poses: Idle / Wave / Happy / Sleep / Calm Drag / Bouncy Hop ──
+    if (isSleep) {
+      // Square-pixel curled-up sleeping cat poses (A / B / C randomly picked per nap),
+      // 100% preserving exact original 3-tier ears, ahoge, and Gemini 4-point star hairpin!
+      const railY = cy + 5.5 * p;
+      const breath = Math.sin(t * 2.1);
+      const earTwitch = earTwitchOverride !== null
+        ? earTwitchOverride
+        : ((t % 5.4) > 5.15 ? 0.45 : 0);
+      const sv = sleepVariant === 'B' || sleepVariant === 'C' ? sleepVariant : 'A';
+
+      const drawSleepEarsAndAhoge = (ox, oy, earSpread) => {
+        const ahogeSway = Math.sin(t * 2.2) * 0.2;
+        r(ox - 0.7 + ahogeSway * 0.5, oy - 5.7, 1.2, 1.4, '#7a8ce8');
+        r(ox - 0.3 + ahogeSway, oy - 6.8, 1.2, 1.3, '#8896ee');
+        r(ox + 0.5 + ahogeSway * 1.2, oy - 7.3, 1.1, 0.9, '#9ba4f3');
+
+        r(ox - 5.2 - earSpread, oy - 5.9 + earTwitch, 3.2, 1.6, '#7a8ce8');
+        r(ox - 4.8 - earSpread, oy - 6.9 + earTwitch, 2.3, 1.2, '#7587e5');
+        r(ox - 4.4 - earSpread, oy - 7.7 + earTwitch, 1.3, 0.9, '#6e80e0');
+        r(ox - 4.3 - earSpread, oy - 6.0 + earTwitch, 1.5, 1.4, '#fae3ef');
+        r(ox - 4.1 - earSpread, oy - 6.6 + earTwitch, 0.9, 0.8, '#ffffff');
+
+        r(ox + 2.0 + earSpread, oy - 5.9, 3.2, 1.6, '#7a8ce8');
+        r(ox + 4.2 + earSpread, oy - 5.9, 1.0, 1.6, '#6571c8');
+        r(ox + 2.5 + earSpread, oy - 6.9, 2.3, 1.2, '#7587e5');
+        r(ox + 3.9 + earSpread, oy - 6.9, 0.9, 1.2, '#6571c8');
+        r(ox + 3.1 + earSpread, oy - 7.7, 1.3, 0.9, '#6e80e0');
+        r(ox + 2.8 + earSpread, oy - 6.0, 1.4, 1.4, '#fae3ef');
+        r(ox + 3.1 + earSpread, oy - 6.6, 0.8, 0.8, '#ffffff');
+      };
+
+      ctx.save();
+      ctx.translate(cx, railY);
+      ctx.rotate(rot);
+
+      if (sv === 'A') {
+        // Variant A: Faithful boxy square cat lying flat on the rail + front-wrapped stepped pixel tail
+        ctx.scale(facing * squashX * (1 + breath * 0.025), squashY * (1 - breath * 0.038));
+        const oy = -1.7;
+        drawSleepEarsAndAhoge(0, oy, 0);
+        for (let i = 0; i < 7; i++) {
+          const gy = (oy - 4.5) + i * (6.2 / 7);
+          r(-5.5, gy, 10.0, 0.98, MAIN_BANDS[i]);
+          r(4.5, gy, 1.0, 0.98, SHADE_BANDS[i]);
+        }
+        r(-6.8, -1.5, 1.4, 1.5, '#da9ced');
+        r(5.4, -1.5, 1.4, 1.5, '#c483c9');
+        r(-3.6, oy - 1.5, 1.8, 0.6, '#48356b');
+        r(1.4, oy - 1.5, 1.8, 0.6, '#48356b');
+        r(-4.5, oy - 0.5, 1.0, 0.6, 'rgba(255, 128, 178, 0.54)');
+        r(3.1, oy - 0.5, 1.0, 0.6, 'rgba(255, 128, 178, 0.54)');
+        r(-0.5, oy - 0.5, 0.8, 0.45, '#6b427a');
+        drawHairpin(r, 4.6, oy - 3.8, t);
+        const tipBob = Math.sin(t * 2.1 + 0.6) * 0.22;
+        r(-7.4, -2.5, 1.8, 2.2, '#be84ea');
+        r(-6.2, -1.5, 2.8, 1.5, '#cf94f0');
+        r(-3.5, -1.5, 3.6, 1.5, '#df9eed');
+        r(0.0, -1.5, 3.2, 1.5, '#f0b2ee');
+        r(3.0, -1.7 + tipBob, 2.0, 1.5, '#f9d2f7');
+        r(4.6, -2.1 + tipBob, 1.1, 1.0, '#ffffff');
+        r(-5.8, -1.8, 8.8, 0.35, 'rgba(92, 60, 132, 0.38)');
+      } else if (sv === 'B') {
+        // Variant B: Curled boxy ball (arched square back on left + boxy head resting on paw + wrapped tail)
+        ctx.scale(facing * squashX * (1 + breath * 0.028), squashY * (1 - breath * 0.04));
+        const ox = 1.6;
+        const oy = -1.6;
+        for (let i = 0; i < 7; i++) {
+          const gy = -5.6 + i * (5.6 / 7);
+          const inset = i === 0 ? 1.0 : 0;
+          r(-7.8 + inset, gy, 8.4 - inset, 0.92, MAIN_BANDS[i]);
+        }
+        r(-3.5, -5.0, 0.45, 3.4, 'rgba(102, 72, 148, 0.28)');
+        drawSleepEarsAndAhoge(ox, oy, 0);
+        for (let i = 0; i < 7; i++) {
+          const gy = (oy - 4.5) + i * (6.1 / 7);
+          r(ox - 5.0, gy, 9.0, 0.96, MAIN_BANDS[i]);
+          r(ox + 4.0, gy, 1.0, 0.96, SHADE_BANDS[i]);
+        }
+        r(ox - 2.4, -1.4, 2.2, 1.1, '#fae0f8');
+        r(ox - 3.6, oy - 1.5, 1.8, 0.6, '#48356b');
+        r(ox + 1.4, oy - 1.5, 1.8, 0.6, '#48356b');
+        r(ox - 4.4, oy - 0.5, 1.0, 0.6, 'rgba(255, 128, 178, 0.54)');
+        r(ox + 3.1, oy - 0.5, 1.0, 0.6, 'rgba(255, 128, 178, 0.54)');
+        r(ox - 0.5, oy - 0.5, 0.8, 0.45, '#6b427a');
+        drawHairpin(r, ox + 4.3, oy - 3.8, t);
+        const wag = Math.sin(t * 2.1 + 0.8) * 0.26;
+        r(-8.6, -2.7, 1.8, 2.4, '#b87ee8');
+        r(-7.2, -1.4, 3.6, 1.4, '#cf94f0');
+        r(-3.8, -1.4, 4.2, 1.4, '#df9eed');
+        r(0.2, -1.4, 3.6, 1.4, '#f0b2ee');
+        r(3.6, -1.7 + wag * 0.6, 2.2, 1.4, '#f9d2f7');
+        r(5.3, -2.2 + wag, 1.2, 1.1, '#ffffff');
+        r(-6.8, -1.75, 10.4, 0.35, 'rgba(92, 60, 132, 0.38)');
+      } else {
+        // Variant C: Compact wide square cat toast/loaf + plush front-wrapped square tail
+        ctx.scale(facing * squashX * (1 + breath * 0.04), squashY * (1 - breath * 0.052));
+        const oy = -1.2;
+        drawSleepEarsAndAhoge(0, oy, 0.35);
+        for (let i = 0; i < 7; i++) {
+          const gy = (oy - 4.5) + i * (5.7 / 7);
+          const pad = i === 0 ? 0.6 : 0;
+          r(-6.2 + pad, gy, 11.4 - pad * 2, 0.90, MAIN_BANDS[i]);
+          r(5.2 - pad, gy, 1.0, 0.90, SHADE_BANDS[i]);
+        }
+        r(-3.6, oy - 1.6, 1.8, 0.6, '#48356b');
+        r(1.4, oy - 1.6, 1.8, 0.6, '#48356b');
+        r(-4.6, oy - 0.6, 1.0, 0.6, 'rgba(255, 128, 178, 0.56)');
+        r(3.2, oy - 0.6, 1.0, 0.6, 'rgba(255, 128, 178, 0.56)');
+        r(-0.5, oy - 0.6, 0.8, 0.45, '#6b427a');
+        drawHairpin(r, 4.9, oy - 3.8, t);
+        const bob = Math.sin(t * 2.1) * 0.2;
+        r(-7.4, -2.5, 1.8, 2.2, '#be84ea');
+        r(-6.0, -1.6, 3.6, 1.6, '#cf94f0');
+        r(-2.6, -1.6, 4.2, 1.6, '#df9eed');
+        r(1.4, -1.6, 3.6, 1.6, '#f0b2ee');
+        r(4.6, -2.0 + bob, 2.0, 1.6, '#f9d2f7');
+        r(6.0, -2.6 + bob, 1.2, 1.2, '#ffffff');
+        r(-5.8, -1.9, 10.6, 0.35, 'rgba(92, 60, 132, 0.38)');
+      }
+
+      ctx.restore();
+
+      const zBob = Math.sin(t * 2.4) * p * 0.48;
+      ctx.fillStyle = '#9a8cf2';
+      ctx.font = `700 ${Math.max(8, Math.round(p * 2.5))}px ui-monospace, monospace`;
+      ctx.fillText('z', Math.round(cx - 4.6 * p), Math.round(railY - 9.0 * p + zBob));
+      ctx.fillStyle = '#d98ee8';
+      ctx.font = `700 ${Math.max(10, Math.round(p * 3.1))}px ui-monospace, monospace`;
+      ctx.fillText('Z', Math.round(cx - 6.8 * p), Math.round(railY - 11.4 * p - zBob));
+
+      ctx.restore();
+      return;
+    }
+
     let dy = 0;
     let sx = squashX, sy = squashY;
     let extraRot = 0;
@@ -463,7 +690,6 @@
     ctx.rotate(rot + extraRot);
     ctx.scale(facing * sx, sy);
 
-    // 1) Tail
     if (tailShow > 0.05) {
       if (isDrag) {
         const sway = Math.sin(t * 3.6) * 0.55;
@@ -480,13 +706,11 @@
       }
     }
 
-    // 2) Ahoge
     const ahogeSway = Math.sin(t * 3.6) * 0.35;
     r(-0.7 + ahogeSway * 0.5, -5.7, 1.2, 1.4, '#7a8ce8');
     r(-0.3 + ahogeSway, -6.8, 1.2, 1.3, '#8896ee');
     r(0.5 + ahogeSway * 1.2, -7.3, 1.1, 0.9, '#9ba4f3');
 
-    // 3) Cat Ears
     const earTwitch = earTwitchOverride !== null
       ? earTwitchOverride
       : ((!isSleep && !isDrag && (t % 5.2) > 4.98) ? 0.5 : 0);
@@ -504,14 +728,12 @@
     r(2.8, -6.0, 1.4, 1.4, '#fae3ef');
     r(3.1, -6.6, 0.8, 0.8, '#ffffff');
 
-    // 4) 32x24 Gradient Body (10 x 7.5 cells @ p=3.2)
     for (let i = 0; i < 7; i++) {
       const gy = -4.5 + i * (7.5 / 7);
       r(-5, gy, 9, 1.14, MAIN_BANDS[i]);
       r(4, gy, 1, 1.14, SHADE_BANDS[i]);
     }
 
-    // 5) Side Paws / Arms
     const armMode = armsOverride || (isHappy ? 'up' : isDrag ? 'drag' : isWave ? 'wave' : 'idle');
     if (armMode === 'up') {
       r(-6.8, -4.1, 1.9, 2.5, '#c892f1');
@@ -537,7 +759,6 @@
       r(5.0, -0.3, 1.7, 2.2, '#c483c9');
     }
 
-    // 6) 4 Legs (2.5 cells @ p=3.2 = 8px tall -> 32x32 total!)
     if (isDrag) {
       const sway = Math.sin(t * 4.8) * 0.25;
       r(-4.4, 3.0 + sway, 1.3, 2.2, '#eeaee9');
@@ -563,7 +784,6 @@
       }
     }
 
-    // 7) Heterochromia Eyes
     const blink = forceBlink || ((mood === 'idle' || isDrag) && (t % 3.9) > 3.76);
     if (isHappy || happyEyesOverride) {
       r(-3.5, -2.1, 1.6, 0.65, '#8a147c');
@@ -623,14 +843,14 @@
       dx: 0, dy: 0, vx: 0, vy: 0, rot: 0, facing: 1,
       squashX: 1, squashY: 1, runPhase: 0, dazedUntil: 0,
       startClientX: 0, startClientY: 0, homeClientX: 0, homeClientY: 0,
-      dropFloorDy: 0, rafId: 0, lastTs: 0, disposed: false,
+      dropFloorDy: 0, vw: 1200, vh: 800, rafId: 0, lastTs: 0, disposed: false,
     };
 
     function applyTransform() {
       if (!el || !el.style) return;
       if (st.phase === 'perched' && Math.abs(st.dx) < 0.2 && Math.abs(st.dy) < 0.2) {
         el.style.transform = '';
-        el.removeAttribute('data-ag-gc-freedrag');
+        el.removeAttribute('data-ag-wc-freedrag');
         el.removeAttribute('data-dragging');
         el.removeAttribute('data-returning');
         return;
@@ -686,14 +906,13 @@
         st.dx += st.vx * dt;
         st.dy += st.vy * dt;
         st.vx *= 0.96;
-        const vw = win.innerWidth || 1200;
-        st.dx = clamp(st.dx, 24 - st.homeClientX, vw - 24 - st.homeClientX);
+        st.dx = clamp(st.dx, 24 - st.homeClientX, st.vw - 24 - st.homeClientX);
 
         if (st.dy >= st.dropFloorDy) {
           st.dy = st.dropFloorDy;
           st.vy = 0; st.vx = 0;
           st.squashX = 1.22; st.squashY = 0.78;
-          spawnDomDust(doc, win, st.homeClientX + st.dx, st.homeClientY + st.dy + 16, dustColor, 6);
+          spawnDomDust(doc, win, st.homeClientX + st.dx, st.homeClientY + st.dy + 16, dustColor, 7);
           if (onLanded) onLanded(st);
           if (Math.hypot(st.dx, st.dy) < 10) { finishHome(); return; }
           st.phase = 'dazed';
@@ -709,7 +928,7 @@
         st.rot *= 0.85;
         if (now >= st.dazedUntil) {
           st.phase = 'returning';
-          el.setAttribute('data-returning', '1');
+          if (el.getAttribute('data-returning') !== '1') el.setAttribute('data-returning', '1');
         }
         applyTransform();
         if (onTick) onTick(st);
@@ -719,11 +938,13 @@
 
       if (st.phase === 'returning') {
         const dist = Math.hypot(st.dx, st.dy);
-        const speed = runStyle === 'dash' ? 250 : 175;
-        st.runPhase += dt * (runStyle === 'dash' ? 22 : 11);
+        const isDash = runStyle === 'dash';
+        const isSwim = runStyle === 'swim';
+        const speed = isDash ? 250 : isSwim ? 240 : 175;
+        st.runPhase += dt * (isDash ? 22 : isSwim ? 18 : 11);
         st.facing = -st.dx >= -1 ? 1 : -1;
         st.rot = 0;
-        if (Math.random() < dt * (runStyle === 'dash' ? 18 : 9)) {
+        if (Math.random() < dt * (isDash ? 18 : isSwim ? 16 : 9)) {
           spawnDomDust(doc, win, st.homeClientX + st.dx - st.facing * 8, st.homeClientY + st.dy + 16, dustColor, 1);
         }
         if (dist <= speed * dt + 2.5) { finishHome(); return; }
@@ -739,6 +960,8 @@
 
     function beginDrag(clientX, clientY) {
       if (st.disposed) return;
+      st.vw = win.innerWidth || 1200;
+      st.vh = win.innerHeight || 800;
       const rect = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : null;
       if (rect && rect.width > 0) {
         st.homeClientX = rect.left + rect.width * 0.5 - st.dx;
@@ -748,7 +971,7 @@
       st.startClientY = clientY - st.dy;
       st.phase = 'dragging';
       st.vx = 0; st.vy = 0; st.lastTs = 0;
-      el.setAttribute('data-ag-gc-freedrag', '1');
+      if (runStyle === 'dash') el.setAttribute('data-ag-wc-freedrag', '1');
       el.setAttribute('data-dragging', '1');
       el.removeAttribute('data-returning');
       if (onLiftStart) onLiftStart(st);
@@ -759,10 +982,8 @@
 
     function moveDrag(clientX, clientY) {
       if (st.phase !== 'dragging') return;
-      const vw = win.innerWidth || 1200;
-      const vh = win.innerHeight || 800;
-      const nextDx = clamp(clientX - st.startClientX, 24 - st.homeClientX, vw - 24 - st.homeClientX);
-      const nextDy = clamp(clientY - st.startClientY, 24 - st.homeClientY, vh - 20 - st.homeClientY);
+      const nextDx = clamp(clientX - st.startClientX, 24 - st.homeClientX, st.vw - 24 - st.homeClientX);
+      const nextDy = clamp(clientY - st.startClientY, 24 - st.homeClientY, st.vh - 20 - st.homeClientY);
       st.vx = (nextDx - st.dx) * 45;
       st.dx = nextDx; st.dy = nextDy;
       applyTransform();
@@ -772,8 +993,9 @@
       if (st.phase !== 'dragging') return;
       el.removeAttribute('data-dragging');
       if (Math.hypot(st.dx, st.dy) < 8) { finishHome(); return; }
-      const vh = win.innerHeight || 800;
-      st.dropFloorDy = st.dy <= 14 ? 0 : Math.max(0, vh - 26 - st.homeClientY);
+      st.vw = win.innerWidth || 1200;
+      st.vh = win.innerHeight || 800;
+      st.dropFloorDy = st.dy <= 14 ? 0 : Math.max(0, st.vh - 26 - st.homeClientY);
       st.phase = 'falling';
       st.vx = clamp(st.vx * 0.12, -130, 130);
       st.vy = -25;
@@ -795,8 +1017,8 @@
   }
 
   // ── Non-destructive Free-Drag Hook for Native Claude Studio Clawd (.ag-cs-crab) ──
-  // Does NOT overwrite Clawd's native sprites or click/drag handlers; only adds viewport
-  // movement, gravity drop, and B. low aerodynamic dash back home when `enableDrag` is on!
+  // Does NOT overwrite Clawd's native sprites or click handlers; adds viewport drag,
+  // gravity drop, and low aerodynamic dash back home when `enableDrag` is on.
   function attachClawdFreeDrag(opts) {
     const { win, doc, crabEl, hitEl, isDragEnabled, onContextMenu } = opts;
     if (!crabEl || !hitEl) return null;
@@ -819,7 +1041,6 @@
       press = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, lifted: false, timer: 0 };
       press.timer = setTimeout(() => {
         if (press && press.id === ev.pointerId && !press.lifted) {
-          // Synthesize tiny pointermove so native Clawd enters its native `drag` sprite on pure hold!
           enterLift(press.x, press.y);
         }
       }, HOLD_DRAG_MS);
@@ -891,7 +1112,6 @@
     };
   }
 
-  // ── Mount Standalone Gemini Cat Companion ─────────────────────────────────
   function createGeminiCatInstance(opts) {
     const win = (opts && opts.window) || (typeof window !== 'undefined' ? window : null);
     const doc = (opts && opts.document) || (typeof document !== 'undefined' ? document : null);
@@ -930,9 +1150,15 @@
     let reaction = null;
     let wakeAnim = null;
     let currentMood = 'idle';
+    const SLEEP_VARIANTS = ['A', 'B', 'C'];
+    let sleepVariant = SLEEP_VARIANTS[Math.floor(Math.random() * SLEEP_VARIANTS.length)];
+    let wasSleeping = false;
     let clicks = [];
     let press = null;
     let activeInfoState = { isRunning: false, wasRunning: false };
+    let cachedLaptopInk = '#70696b';
+    let lastInkSyncMs = 0;
+    let lastDrawTs = 0;
 
     function triggerWake(fromMood, nowMs) {
       if (fromMood === 'sleeping') {
@@ -1059,7 +1285,15 @@
           return 'wake-poof';
         }
       }
-      if (!activeInfoState.isRunning && nowMs - quietSince >= SLEEP_AFTER_MS) return 'sleeping';
+      if (!activeInfoState.isRunning && nowMs - quietSince >= SLEEP_AFTER_MS) {
+        if (!wasSleeping) {
+          wasSleeping = true;
+          const choices = SLEEP_VARIANTS.filter((v) => v !== sleepVariant);
+          sleepVariant = choices[Math.floor(Math.random() * choices.length)] || 'A';
+        }
+        return 'sleeping';
+      }
+      wasSleeping = false;
       if (!activeInfoState.isRunning && nowMs >= nextExtraAt) {
         extra = { mood: 'laptop', until: nowMs + 9500 };
         return 'laptop';
@@ -1071,35 +1305,45 @@
       if (disposed) { rafId = 0; return; }
       if (!doc.hidden && ctx && root.isConnected) {
         const nowMs = Date.now();
-        const t = ts / 1000;
         const mood = resolveMood(nowMs);
-        currentMood = mood;
-        ctx.save();
-        ctx.setTransform(1, 0, 0, 1, 0, 0);
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-        ctx.scale(DPR, DPR);
+        const isCalm =
+          physics.state.phase === 'perched' &&
+          (mood === 'idle' || mood === 'sleeping' || mood === 'laptop') &&
+          mood === currentMood;
+        if (!isCalm || !lastDrawTs || ts - lastDrawTs >= 41) {
+          lastDrawTs = ts;
+          const t = ts / 1000;
+          currentMood = mood;
+          ctx.save();
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          ctx.scale(DPR, DPR);
 
-        const p = 3.2;
-        const cx = W * 0.47;
-        const cy = H - p * 5.5 - 1;
-        let laptopInk = '#70696b';
-        try {
-          if (typeof win.getComputedStyle === 'function') {
-            const v = win.getComputedStyle(root).getPropertyValue('--muted-foreground').trim();
-            if (v) laptopInk = v;
+          const p = 3.2;
+          const cx = W * 0.47;
+          const cy = H - p * 5.5 - 1;
+          if ((mood === 'laptop' || mood === 'wake-poof') && nowMs - lastInkSyncMs > 2000) {
+            lastInkSyncMs = nowMs;
+            try {
+              if (typeof win.getComputedStyle === 'function') {
+                const v = win.getComputedStyle(root).getPropertyValue('--muted-foreground').trim();
+                if (v) cachedLaptopInk = v;
+              }
+            } catch {}
           }
-        } catch {}
-        drawGeminiCat(ctx, cx, cy, p, t, {
-          mood,
-          facing: physics.state.facing,
-          rot: physics.state.rot,
-          squashX: physics.state.squashX,
-          squashY: physics.state.squashY,
-          hopPhase: physics.state.runPhase,
-          laptopInk,
-          wakeElapsed: wakeAnim ? (nowMs - wakeAnim.startAt) / 1000 : 0,
-        });
-        ctx.restore();
+          drawGeminiCat(ctx, cx, cy, p, t, {
+            mood,
+            facing: physics.state.facing,
+            rot: physics.state.rot,
+            squashX: physics.state.squashX,
+            squashY: physics.state.squashY,
+            hopPhase: physics.state.runPhase,
+            laptopInk: cachedLaptopInk,
+            wakeElapsed: wakeAnim ? (nowMs - wakeAnim.startAt) / 1000 : 0,
+            sleepVariant,
+          });
+          ctx.restore();
+        }
       }
       if (typeof win.requestAnimationFrame === 'function') {
         rafId = win.requestAnimationFrame(render);
@@ -1115,10 +1359,32 @@
       hit,
       physics,
       getMood() { return currentMood; },
-      syncOptions({ dragEnabled, solo }) {
-        root.setAttribute('data-drag-enabled', dragEnabled ? '1' : '0');
-        if (solo) root.setAttribute('data-solo', '1');
-        else root.removeAttribute('data-solo');
+      getSleepVariant() { return sleepVariant; },
+      syncOptions({ dragEnabled, solo, coexistCs = false, hasClawd = false }) {
+        const nextDrag = dragEnabled ? '1' : '0';
+        if (root.getAttribute('data-drag-enabled') !== nextDrag) {
+          root.setAttribute('data-drag-enabled', nextDrag);
+        }
+        if (coexistCs) {
+          if (root.getAttribute('data-coexist-cs') !== '1') root.setAttribute('data-coexist-cs', '1');
+          const hc = hasClawd ? '1' : '0';
+          if (root.getAttribute('data-has-clawd') !== hc) root.setAttribute('data-has-clawd', hc);
+          if (root.hasAttribute ? root.hasAttribute('data-solo') : root.getAttribute('data-solo') !== null) {
+            root.removeAttribute('data-solo');
+          }
+        } else {
+          if (root.hasAttribute ? root.hasAttribute('data-coexist-cs') : root.getAttribute('data-coexist-cs') !== null) {
+            root.removeAttribute('data-coexist-cs');
+          }
+          if (root.hasAttribute ? root.hasAttribute('data-has-clawd') : root.getAttribute('data-has-clawd') !== null) {
+            root.removeAttribute('data-has-clawd');
+          }
+          if (solo) {
+            if (root.getAttribute('data-solo') !== '1') root.setAttribute('data-solo', '1');
+          } else if (root.hasAttribute ? root.hasAttribute('data-solo') : root.getAttribute('data-solo') !== null) {
+            root.removeAttribute('data-solo');
+          }
+        }
         if (!dragEnabled) physics.resetImmediate();
       },
       triggerWake(fromMood) {
@@ -1176,8 +1442,11 @@
     WAKE_STRETCH_MS,
     WAKE_POOF_MS,
     drawGeminiStar,
+    drawPixelSparkle,
     drawRailPaws,
     drawGeminiCat,
+    spawnDomDust,
+    destroyDustLayer,
     createFreeDragPhysics,
     attachClawdFreeDrag,
     createGeminiCatInstance,

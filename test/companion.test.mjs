@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
@@ -11,11 +10,13 @@ const ROOT = path.resolve(import.meta.dirname, '..');
 
 const cdp = require(path.join(ROOT, 'src', 'cdp.js'));
 const catMod = require(path.join(ROOT, 'src', 'gemini-cat.js'));
-const introMod = require(path.join(ROOT, 'src', 'intro-transition.js'));
+const whaleMod = require(path.join(ROOT, 'src', 'deepseek-whale.js'));
+const introMod = require(path.join(ROOT, 'src', 'whale-intro-transition.js'));
+const crabIntroMod = require(path.join(ROOT, 'src', 'crab-intro-transition.js'));
 const teardownMod = require(path.join(ROOT, 'src', 'cat-teardown-transition.js'));
 const uiMod = require(path.join(ROOT, 'src', 'ui-runtime.js'));
+const { handleMcpJsonRpcMessage } = require(path.join(ROOT, 'plugin', 'mcp-host.js'));
 
-// ── Minimal DOM & Canvas2D Harness for Deterministic Unit Testing ─────────────
 function createMockCtx(stats) {
   return {
     save() {},
@@ -25,20 +26,21 @@ function createMockCtx(stats) {
     rotate() {},
     setTransform() {},
     clearRect() {},
-    fillRect() {},
+    fillRect() { if (stats) stats.fillRects += 1; },
+    strokeRect() {},
     fillText(text) {
-      if (stats && typeof text === 'string' && text.length > stats.maxFillTextLen) {
-        stats.maxFillTextLen = text.length;
+      if (stats && typeof text === 'string') {
+        stats.texts.push(text);
       }
     },
-    measureText(text) {
-      return { width: String(text || '').length * 6.0 };
-    },
+    measureText(text) { return { width: String(text || '').length * 6.0 }; },
     drawImage() {},
     beginPath() {},
     closePath() {},
     moveTo() {},
     lineTo() {},
+    bezierCurveTo() {},
+    quadraticCurveTo() {},
     arc() {},
     ellipse() {},
     rect() {},
@@ -58,6 +60,48 @@ function createMockCtx(stats) {
   };
 }
 
+function matchesSingle(el, sel) {
+  if (!sel) return false;
+  let rest = sel.trim();
+  if (rest.includes(' ')) {
+    const parts = rest.split(/\s+/);
+    const leaf = parts[parts.length - 1];
+    if (!matchesSingle(el, leaf)) return false;
+    let cur = el.parentNode;
+    for (let i = parts.length - 2; i >= 0; i--) {
+      while (cur && !matchesSingle(cur, parts[i])) cur = cur.parentNode;
+      if (!cur) return false;
+      cur = cur.parentNode;
+    }
+    return true;
+  }
+  const attrMatches = [];
+  rest = rest.replace(/\[([^\]=]+)(?:="([^"]*)")?\]/g, (_, k, v) => {
+    attrMatches.push([k.trim(), v]);
+    return '';
+  });
+  let tag = '';
+  let id = '';
+  const classes = [];
+  rest = rest.replace(/#([a-zA-Z0-9_-]+)/g, (_, m) => { id = m; return ''; });
+  rest = rest.replace(/\.([a-zA-Z0-9_-]+)/g, (_, m) => { classes.push(m); return ''; });
+  tag = rest.trim().toUpperCase();
+  if (tag && el.tagName !== tag) return false;
+  if (id && el.id !== id) return false;
+  for (const c of classes) {
+    if (!String(el.className || '').split(/\s+/).includes(c)) return false;
+  }
+  for (const [k, v] of attrMatches) {
+    const actual = el.getAttribute(k);
+    if (v === undefined) {
+      if (actual === null) return false;
+    } else if (actual !== v) {
+      return false;
+    }
+  }
+  return true;
+}
+
 function createMockElement(tagName, doc) {
   const attrs = new Map();
   const listeners = new Map();
@@ -71,13 +115,36 @@ function createMockElement(tagName, doc) {
     disabled: false,
     parentNode: null,
     get parentElement() { return this.parentNode; },
+    get isConnected() {
+      let cur = this;
+      while (cur) {
+        if (cur === doc.documentElement || cur === doc.body || cur === doc.head) return true;
+        cur = cur.parentNode;
+      }
+      return false;
+    },
     _listeners: listeners,
     children,
-    style: { cssText: '', transform: '', position: '', left: '', top: '', opacity: '' },
+    style: { cssText: '', transform: '', position: '', left: '', top: '', opacity: '', colorScheme: '' },
     offsetWidth: 122,
-    offsetHeight: 240,
+    offsetHeight: 260,
     width: 122,
     height: 88,
+    classList: {
+      add(...cls) {
+        const cur = new Set(String(el.className || '').split(/\s+/).filter(Boolean));
+        for (const c of cls) cur.add(c);
+        el.className = [...cur].join(' ');
+      },
+      remove(...cls) {
+        const cur = new Set(String(el.className || '').split(/\s+/).filter(Boolean));
+        for (const c of cls) cur.delete(c);
+        el.className = [...cur].join(' ');
+      },
+      contains(c) {
+        return String(el.className || '').split(/\s+/).includes(c);
+      },
+    },
     setAttribute(k, v) {
       const sv = String(v);
       attrs.set(k, sv);
@@ -100,6 +167,17 @@ function createMockElement(tagName, doc) {
       children.push(child);
       return child;
     },
+    insertBefore(child, refNode) {
+      if (child.parentNode && child.parentNode !== this) {
+        const idx = child.parentNode.children.indexOf(child);
+        if (idx >= 0) child.parentNode.children.splice(idx, 1);
+      }
+      child.parentNode = this;
+      const refIdx = refNode ? children.indexOf(refNode) : -1;
+      if (refIdx >= 0) children.splice(refIdx, 0, child);
+      else children.push(child);
+      return child;
+    },
     remove() {
       if (!this.parentNode) return;
       const idx = this.parentNode.children.indexOf(this);
@@ -108,10 +186,7 @@ function createMockElement(tagName, doc) {
     },
     contains(target) {
       let cur = target;
-      while (cur) {
-        if (cur === this) return true;
-        cur = cur.parentNode;
-      }
+      while (cur) { if (cur === this) return true; cur = cur.parentNode; }
       return false;
     },
     addEventListener(type, fn) {
@@ -126,12 +201,7 @@ function createMockElement(tagName, doc) {
     },
     dispatchEvent(ev) {
       let stopped = false;
-      const e = {
-        target: this,
-        preventDefault() {},
-        stopPropagation() { stopped = true; },
-        ...ev,
-      };
+      const e = { target: this, preventDefault() {}, stopPropagation() { stopped = true; }, ...ev };
       let cur = this;
       while (cur && !stopped) {
         for (const fn of [...(cur._listeners?.get(e.type) || [])]) fn(e);
@@ -139,11 +209,11 @@ function createMockElement(tagName, doc) {
       }
     },
     getBoundingClientRect() {
-      if (this.className.includes('ag-cs-crab')) {
-        return { left: 1120, top: 610, right: 1168, bottom: 658, width: 48, height: 48 };
+      if (this.className.includes('ag-wc-deepseek-whale')) {
+        return { left: 1050, top: 570, right: 1186, bottom: 658, width: 136, height: 88 };
       }
-      if (this.className.includes('ag-gc-gemini-cat')) {
-        return { left: 1030, top: 570, right: 1152, bottom: 658, width: 122, height: 88 };
+      if (this.className.includes('ag-wc-gemini-cat')) {
+        return { left: 970, top: 570, right: 1092, bottom: 658, width: 122, height: 88 };
       }
       if (attrs.get('data-testid') === 'agent-input-box') {
         return { left: 260, top: 660, right: 1180, bottom: 770, width: 920, height: 110 };
@@ -168,9 +238,7 @@ function createMockElement(tagName, doc) {
       }
       return null;
     },
-    querySelector(sel) {
-      return this.querySelectorAll(sel)[0] || null;
-    },
+    querySelector(sel) { return this.querySelectorAll(sel)[0] || null; },
     querySelectorAll(sel) {
       const out = [];
       const walk = (node) => {
@@ -189,33 +257,26 @@ function createMockElement(tagName, doc) {
     set(html) {
       el._innerHTML = String(html);
       el.children.length = 0;
-      // Minimal parser for our settings popover markup (rows, switches, buttons)
       const rowRe = /data-row-key="([^"]+)"/g;
       let m;
       while ((m = rowRe.exec(el._innerHTML))) {
         const key = m[1];
         const row = createMockElement('div', doc);
-        row.className = 'ag-gc-settings-pop-row';
+        row.className = 'ag-wc-settings-pop-row';
         row.setAttribute('data-row-key', key);
         const sw = createMockElement('button', doc);
-        sw.className = 'ag-gc-settings-pop-sw';
+        sw.className = 'ag-wc-settings-pop-sw';
         sw.setAttribute('data-key', key);
-        const checkedMatch = el._innerHTML.match(new RegExp(`data-key="${key}"[^>]*aria-checked="(true|false)"`));
-        sw.setAttribute('aria-checked', checkedMatch ? checkedMatch[1] : 'false');
+        sw.setAttribute('aria-checked', 'true');
         row.appendChild(sw);
         el.appendChild(row);
       }
-      const closeBtn = createMockElement('button', doc);
-      closeBtn.className = 'ag-gc-settings-pop-close';
-      el.appendChild(closeBtn);
-      const replayBtn = createMockElement('button', doc);
-      replayBtn.setAttribute('data-action', 'replay');
-      el.appendChild(replayBtn);
-      for (const wakeMood of ['sleeping', 'laptop']) {
-        const wb = createMockElement('button', doc);
-        wb.setAttribute('data-wake', wakeMood);
-        if (el._innerHTML.includes(`data-wake="${wakeMood}" disabled`)) wb.disabled = true;
-        el.appendChild(wb);
+      const actRe = /data-action="([^"]+)"/g;
+      while ((m = actRe.exec(el._innerHTML))) {
+        const btn = createMockElement('button', doc);
+        btn.className = 'ag-wc-settings-pop-btn';
+        btn.setAttribute('data-action', m[1]);
+        el.appendChild(btn);
       }
     },
   });
@@ -223,104 +284,107 @@ function createMockElement(tagName, doc) {
   return el;
 }
 
-function matchesSingle(el, sel) {
-  if (!sel) return false;
-  // Support simple selectors used in runtime: .class, #id, [attr], [attr="val"], tag.class[attr="val"]
-  const tokens = sel.match(/(\.[a-zA-Z0-9_-]+|#[a-zA-Z0-9_-]+|\[[^\]]+\]|^[a-zA-Z0-9_-]+)/g);
-  if (!tokens || tokens.join('') !== sel) return false;
-  for (const tok of tokens) {
-    if (tok.startsWith('.')) {
-      const cls = tok.slice(1);
-      if (!String(el.className || '').split(/\s+/).includes(cls)) return false;
-    } else if (tok.startsWith('#')) {
-      if (el.id !== tok.slice(1)) return false;
-    } else if (tok.startsWith('[')) {
-      const m = tok.match(/^\[([^=\]]+)(?:="([^"]*)")?\]$/);
-      if (!m) return false;
-      const val = el.getAttribute(m[1]);
-      if (m[2] !== undefined) {
-        if (val !== m[2]) return false;
-      } else if (val === null) {
-        return false;
-      }
-    } else if (el.tagName !== tok.toUpperCase()) {
-      return false;
-    }
-  }
-  return true;
-}
+function createEnv({ initialTheme = 'dark', withClaudeStudio = false, withClawd = false, withExternalCat = false, withCrabIntro = false } = {}) {
+  const rafQueue = new Map();
+  let nextRafId = 1;
+  let nowMs = 0;
+  let themeState = initialTheme === 'light' ? 2 : 3;
+  const themePushLog = [];
 
-function createMockEnv({ withClawd = true, withCsStyle = false } = {}) {
-  const rafQueue = [];
-  let nextRaf = 1;
-  const docListeners = new Map();
-  const winListeners = new Map();
-  const store = new Map();
-
-  const canvasStats = { maxFillTextLen: 0 };
   const doc = {
-    _canvasStats: canvasStats,
     hidden: false,
-    documentElement: null,
-    head: null,
-    body: null,
+    _canvasStats: { fillRects: 0, texts: [] },
     createElement(tag) { return createMockElement(tag, doc); },
-    getElementById(id) {
-      return doc.documentElement.querySelector(`#${id}`);
-    },
+    getElementById(id) { return doc.documentElement.querySelector(`#${id}`); },
     querySelector(sel) { return doc.documentElement.querySelector(sel); },
     querySelectorAll(sel) { return doc.documentElement.querySelectorAll(sel); },
-    addEventListener(type, fn) {
-      if (!docListeners.has(type)) docListeners.set(type, []);
-      docListeners.get(type).push(fn);
-    },
-    removeEventListener(type, fn) {
-      const arr = docListeners.get(type);
-      if (!arr) return;
-      const i = arr.indexOf(fn);
-      if (i >= 0) arr.splice(i, 1);
-    },
-    dispatchEvent(ev) {
-      for (const fn of [...(docListeners.get(ev.type) || [])]) fn({ preventDefault() {}, stopPropagation() {}, ...ev });
-    },
+    addEventListener() {},
+    removeEventListener() {},
   };
-
   doc.documentElement = createMockElement('html', doc);
   doc.head = createMockElement('head', doc);
   doc.body = createMockElement('body', doc);
+  doc.body.className = initialTheme === 'light'
+    ? 'theme-standalone light light-theme theme-light'
+    : 'theme-standalone dark dark-theme theme-dark';
   doc.documentElement.appendChild(doc.head);
   doc.documentElement.appendChild(doc.body);
 
-  if (withCsStyle) doc.documentElement.setAttribute('data-ag-cs-style', '1');
+  const appRoot = createMockElement('div', doc);
+  appRoot.id = 'root';
+  const themeModeProvider = {
+    getState: () => themeState,
+    pushUpdate(nextMode) {
+      themePushLog.push(nextMode);
+      themeState = nextMode;
+      doc.body.className = nextMode === 2
+        ? 'theme-standalone light light-theme theme-light'
+        : 'theme-standalone dark dark-theme theme-dark';
+    },
+  };
+  appRoot.__reactContainer$mock = {
+    current: {
+      memoizedProps: { value: { themeModeProvider } },
+      child: null,
+      sibling: null,
+    },
+  };
+  doc.body.appendChild(appRoot);
 
-  const inputBox = doc.createElement('div');
+  const inputBox = createMockElement('div', doc);
   inputBox.setAttribute('data-testid', 'agent-input-box');
-  inputBox.setAttribute('data-ag-cs-crab-anchor', '1');
   doc.body.appendChild(inputBox);
 
-  let crabEl = null;
-  let crabHit = null;
+  if (withClaudeStudio) {
+    doc.documentElement.setAttribute('data-ag-cs-style', '1');
+    const csStyle = createMockElement('style', doc);
+    csStyle.id = 'ag-claude-studio-css';
+    doc.head.appendChild(csStyle);
+  }
   if (withClawd) {
-    crabEl = doc.createElement('span');
-    crabEl.className = 'ag-cs-crab';
-    crabHit = doc.createElement('span');
-    crabHit.className = 'ag-cs-crab-hit';
-    crabEl.appendChild(crabHit);
-    inputBox.appendChild(crabEl);
+    const crab = createMockElement('span', doc);
+    crab.className = 'ag-cs-crab';
+    inputBox.appendChild(crab);
+  }
+  if (withExternalCat) {
+    const extCat = createMockElement('span', doc);
+    extCat.className = 'ag-gc-gemini-cat';
+    inputBox.appendChild(extCat);
   }
 
+  let crabIntroCalls = 0;
+  const mockCrabIntroMod = withCrabIntro ? {
+    playIntroTransition(opts) {
+      crabIntroCalls += 1;
+      let active = true;
+      setTimeout(() => {
+        try { opts?.onRevealReady?.(); } catch {}
+        active = false;
+        try { opts?.onFinish?.(); } catch {}
+      }, 0);
+      return { cancel() { active = false; }, get active() { return active; } };
+    },
+  } : null;
+
+  const storage = new Map();
+  const winListeners = new Map();
   const win = {
     innerWidth: 1280,
     innerHeight: 800,
     devicePixelRatio: 1,
     document: doc,
     localStorage: {
-      getItem: (k) => (store.has(k) ? store.get(k) : null),
-      setItem: (k, v) => { store.set(k, String(v)); },
+      getItem: (k) => (storage.has(k) ? storage.get(k) : null),
+      setItem: (k, v) => { storage.set(k, String(v)); },
     },
-    getComputedStyle() {
-      return { position: 'relative', backgroundColor: 'rgb(255, 255, 255)', getPropertyValue: () => '#70696b' };
+    getComputedStyle: () => ({ position: 'static', backgroundColor: themeState === 2 ? 'rgb(255, 255, 255)' : 'rgb(7, 7, 8)', getPropertyValue: () => '#70696b' }),
+    matchMedia: () => ({ matches: false }),
+    requestAnimationFrame(cb) {
+      const id = nextRafId++;
+      rafQueue.set(id, cb);
+      return id;
     },
+    cancelAnimationFrame(id) { rafQueue.delete(id); },
     addEventListener(type, fn) {
       if (!winListeners.has(type)) winListeners.set(type, []);
       winListeners.get(type).push(fn);
@@ -328,444 +392,537 @@ function createMockEnv({ withClawd = true, withCsStyle = false } = {}) {
     removeEventListener(type, fn) {
       const arr = winListeners.get(type);
       if (!arr) return;
-      const i = arr.indexOf(fn);
-      if (i >= 0) arr.splice(i, 1);
+      const idx = arr.indexOf(fn);
+      if (idx >= 0) arr.splice(idx, 1);
     },
     dispatchEvent(ev) {
+      if (!ev || !ev.type) return;
       for (const fn of [...(winListeners.get(ev.type) || [])]) fn(ev);
     },
-    requestAnimationFrame(cb) {
-      const id = nextRaf++;
-      rafQueue.push({ id, cb });
-      return id;
-    },
-    cancelAnimationFrame(id) {
-      const i = rafQueue.findIndex((item) => item.id === id);
-      if (i >= 0) rafQueue.splice(i, 1);
-    },
+    __agClaudeStudio: withClaudeStudio ? { getState: () => ({ isRunning: false }) } : undefined,
+    __agGeminiCompanion: withExternalCat || withCrabIntro
+      ? { getState: () => ({ catMounted: withExternalCat, settings: { enableIntro: withCrabIntro } }) }
+      : undefined,
   };
 
-  let curTs = 1000;
-  function stepRaf(tsMs) {
-    curTs = tsMs;
-    const batch = rafQueue.splice(0, rafQueue.length);
-    for (const item of batch) item.cb(tsMs);
-  }
-
-  function advanceRaf(durationMs, frameMs = 40) {
-    let remaining = durationMs;
-    while (remaining > 0 && rafQueue.length > 0) {
-      const step = Math.min(frameMs, remaining);
-      curTs += step;
-      remaining -= step;
-      stepRaf(curTs);
+  function stepFrames(count, dtMs = 40) {
+    for (let i = 0; i < count; i++) {
+      nowMs += dtMs;
+      const entries = [...rafQueue.entries()];
+      rafQueue.clear();
+      for (const [, cb] of entries) cb(nowMs);
     }
   }
 
-  return { win, doc, inputBox, crabEl, crabHit, stepRaf, advanceRaf, rafQueue, canvasStats };
+  return {
+    win, doc, inputBox, themePushLog,
+    getThemeState: () => themeState,
+    stepFrames,
+    mockCrabIntroMod,
+    getCrabIntroCalls: () => crabIntroCalls,
+  };
 }
 
-// ── Tests ─────────────────────────────────────────────────────────────────────
-
-test('plugin.json, mcp_config.json, logo and SKILL.md conform to Antigravity plugin spec', () => {
+test('plugin.json and mcp_config.json are valid and strictly namespaced', () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'plugin.json'), 'utf8'));
-  const allowedKeys = new Set([
-    'name', 'displayName', 'version', 'description', 'logo',
-    'author', 'homepage', 'repository', 'suggestedPrompts', 'disabled',
-  ]);
-  for (const key of Object.keys(manifest)) {
-    assert.ok(allowedKeys.has(key), `Unexpected key in plugin.json: ${key}`);
-  }
-  assert.equal(manifest.name, 'agy-gemini-companion');
-  assert.ok(fs.existsSync(path.join(ROOT, manifest.logo)), 'logo asset should exist');
-  assert.ok(fs.existsSync(path.join(ROOT, 'mcp_config.json')), 'mcp_config.json should exist');
-  assert.ok(fs.existsSync(path.join(ROOT, 'skills', 'gemini-companion', 'SKILL.md')), 'SKILL.md should exist');
+  assert.equal(manifest.name, 'agy-whale-cat-companion');
+  assert.equal(manifest.logo, 'assets/logo.svg');
+  assert.ok(fs.existsSync(path.join(ROOT, manifest.logo)));
 
   const mcpCfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'mcp_config.json'), 'utf8'));
-  assert.ok(mcpCfg.mcpServers['agy-gemini-companion-host'], 'namespaced MCP server key should exist');
+  assert.ok(mcpCfg.mcpServers['agy-whale-cat-companion-host']);
+
+  const initResp = handleMcpJsonRpcMessage({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26' } });
+  assert.equal(initResp.result.serverInfo.name, 'agy-whale-cat-companion-host');
+  const toolsResp = handleMcpJsonRpcMessage({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
+  assert.deepEqual(toolsResp.result.tools, []);
 });
 
-test('cdp config helpers sanitize, save atomically, and bundle valid JS expressions', () => {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-gc-test-'));
+test('config sanitization and atomic persistence round-trip', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-wc-test-'));
   const cfgPath = path.join(tmpDir, 'config.json');
   try {
-    assert.deepEqual(cdp.readConfig(cfgPath), { showCat: true, enableDrag: true, enableIntro: true, enableStyleSwitch: true });
-    assert.equal(cdp.validateConfigSetting('showCat', false), true);
-    assert.equal(cdp.validateConfigSetting('enableStyleSwitch', false), true);
-    assert.equal(cdp.validateConfigSetting('unknownKey', true), false);
-    assert.equal(cdp.validateConfigSetting('showCat', 'yes'), false);
-
-    const saved = cdp.saveConfig({ showCat: false, enableIntro: false, enableStyleSwitch: false, bogus: 123 }, cfgPath);
-    assert.deepEqual(saved, { showCat: false, enableDrag: true, enableIntro: false, enableStyleSwitch: false });
-    assert.deepEqual(cdp.readConfig(cfgPath), { showCat: false, enableDrag: true, enableIntro: false, enableStyleSwitch: false });
-
-    const injectExpr = cdp.buildInjectExpression(saved);
-    const configExpr = cdp.buildConfigExpression(saved, 'abc123');
-    assert.doesNotThrow(() => new Function(injectExpr));
-    assert.doesNotThrow(() => new Function(configExpr));
-    assert.doesNotThrow(() => new Function(cdp.REMOVE_EXPRESSION));
+    const saved = cdp.saveConfig({ showWhale: false, enableThemeSwitch: true, badKey: 123 }, cfgPath);
+    assert.deepEqual(saved, {
+      showCat: true,
+      showWhale: false,
+      enableDrag: true,
+      enableIntro: true,
+      enableThemeSwitch: true,
+    });
+    const loaded = cdp.readConfig(cfgPath);
+    assert.deepEqual(loaded, saved);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
 
-test('gemini-cat wake-ups match swapped mapping (sleeping -> wake-stretch, laptop -> wake-poof)', () => {
-  const { win, doc, inputBox } = createMockEnv({ withClawd: true });
-  const inst = catMod.createGeminiCatInstance({ window: win, document: doc, isDragEnabled: () => true });
+test('DeepSeek Whale renders across all poses & swims horizontally along water line', () => {
+  const { win, doc, inputBox, stepFrames } = createEnv();
+  const inst = whaleMod.createDeepSeekWhaleInstance({ window: win, document: doc, catMod });
+  assert.ok(inst);
   inputBox.appendChild(inst.root);
 
-  assert.equal(inst.triggerWake('sleeping'), true);
-  assert.equal(inst.getMood(), 'wake-stretch');
+  const startX = inst.getSwimX();
+  stepFrames(8, 50);
+  assert.notEqual(inst.getSwimX(), startX, 'Whale should swim horizontally along the composer water line');
 
-  assert.equal(inst.triggerWake('laptop'), true);
-  assert.equal(inst.getMood(), 'wake-poof');
+  assert.equal(inst.triggerTailSlap(), true);
+  assert.equal(inst.getMood(), 'slap');
+  stepFrames(3, 50);
 
-  assert.equal(inst.triggerWake('idle'), false);
+  assert.equal(inst.triggerSplash(), true);
+  assert.equal(inst.getMood(), 'happy');
+  stepFrames(3, 50);
+
+  const ctx = createMockCtx({ fillRects: 0, texts: [] });
+  for (const pose of ['swim', 'slap', 'wipe', 'jump', 'happy', 'startled', 'sleeping', 'working', 'drag', 'return']) {
+    whaleMod.drawDeepSeekWhale(ctx, 68, 60, 3.2, 1.5, {
+      pose,
+      tailPhase: 0.7,
+      holdingCloth: pose === 'wipe',
+      railY: 87,
+      showWaterLine: true,
+    });
+  }
+  // Verify Whale sleep draws bubble-wrapped z / Z and all 3 square-pixel Cat sleep variants (A / B / C) render cleanly
+  const sleepStats = { fillRects: 0, texts: [] };
+  const sleepCtx = createMockCtx(sleepStats);
+  whaleMod.drawDeepSeekWhale(sleepCtx, 68, 77, 3.2, 0.8, { pose: 'sleeping', railY: 87, showWaterLine: true });
+  assert.ok(sleepStats.texts.includes('z') || sleepStats.texts.includes('Z'), 'Sleeping Whale must render bubble-wrapped z/Z');
+  for (const sleepVariant of ['A', 'B', 'C']) {
+    catMod.drawGeminiCat(sleepCtx, 57, 69, 3.2, 1.2, { mood: 'sleeping', sleepVariant });
+  }
+
+  // Knock-tumble sequence (Cat-style startled hop & plunge behind composer rail) -> auto-submerges -> water emerge!
+  assert.equal(inst.triggerKnockTumble({ preDashSec: 0.62, knock1Sec: 0.56, knock2Sec: 0.90 }), true);
+  assert.equal(inst.getMood(), 'knock-tumble');
+  // Mid knock-1 (~1.3s): still in knock-tumble, not submerged yet
+  stepFrames(32, 40);
+  assert.equal(inst.getMood(), 'knock-tumble');
+  assert.equal(inst.isSubmerged(), false);
+  // Past knock-2 + tumble end (>2.1s): automatically submerged underwater!
+  stepFrames(30, 40);
+  assert.equal(inst.getMood(), 'submerged');
+  assert.equal(inst.isSubmerged(), true);
+  assert.equal(inst.root.getAttribute('data-submerged'), '1');
+
+  // Trigger emerging up out of water surface -> settles smoothly back into swim!
+  assert.equal(inst.triggerWaterEmerge(), true);
+  assert.equal(inst.getMood(), 'emerge');
+  assert.equal(inst.isSubmerged(), false);
+  assert.equal(inst.root.getAttribute('data-submerged'), null);
+  stepFrames(10, 40);
+  assert.equal(inst.getMood(), 'emerge');
+  stepFrames(28, 40);
+  assert.equal(inst.getMood(), 'swim');
+
   inst.destroy();
-  assert.equal(doc.querySelector('.ag-gc-gemini-cat'), null);
 });
 
-test('intro-transition respects canvas guard, stutter clamp, white-cover reveal gate, and skip button', () => {
-  const { win, doc, stepRaf, advanceRaf } = createMockEnv({ withClawd: true });
-  assert.equal(introMod.canRunTransition(win, doc), true);
-
-  // Partial mock canvas (missing drawImage) must fail-safe cleanly
-  const badDoc = {
-    createElement: () => ({ getContext: () => ({ fillRect() {} }) }),
-  };
-  assert.equal(introMod.canRunTransition(win, badDoc), false);
-
-  let revealed = 0;
-  let finished = 0;
-  let revealEvents = 0;
-  win.addEventListener(introMod.REVEAL_EVENT, () => { revealEvents += 1; });
-  const handle = introMod.playIntroTransition({
-    window: win,
-    document: doc,
-    catMod,
-    showCat: true,
-    onRevealReady: () => { revealed += 1; },
-    onFinish: () => { finished += 1; },
+test('Standalone (2-stop) vs Claude Studio (3-stop) & legacy gemini-companion coexistence guard', () => {
+  // 1) Standalone (no Claude Studio): mounts Cat + Whale + 2-stop dock (Left=Cat dark, Right=Whale light)
+  const standalone = createEnv({ withClaudeStudio: false, withClawd: false, withExternalCat: false });
+  const api1 = uiMod.initWhaleCatCompanion({ enableIntro: false }, {
+    window: standalone.win, document: standalone.doc, catMod, whaleMod, introMod, crabIntroMod, teardownMod,
   });
-  assert.ok(handle && handle.active);
-  assert.equal(doc.documentElement.getAttribute(introMod.GATE_ATTR), 'waiting');
-  assert.equal(win.__agGcIntroWhiteCovered, false);
-  assert.equal(doc.documentElement.getAttribute(introMod.ACTIVE_CAT_ATTR), '1');
-
-  // Frame 0 (t=0), then simulate a 3-second startup stutter: clamped dt MUST NOT skip Acts 1-2 or reveal early!
-  stepRaf(1000);
-  assert.equal(revealed, 0);
-  stepRaf(4000);
-  assert.equal(revealed, 0, 'Startup stutter must NOT reveal beautifier before white covers screen');
-  assert.equal(doc.documentElement.getAttribute(introMod.GATE_ATTR), 'waiting');
-
-  // Advance cleanly to just before WHITE_FULL (t ~ 2.40s): still NOT revealed!
-  advanceRaf(2350, 50);
-  assert.equal(revealed, 0);
-  assert.equal(win.__agGcIntroWhiteCovered, false);
-
-  // Frame reaching WHITE_FULL paints 100% opaque white cover first (whiteCoverFrames=1); reveal waits 1 frame to commit!
-  advanceRaf(100, 50);
-  assert.equal(revealed, 0, 'First white frame paints cover; reveal fires on next frame after white is presented');
-
-  // Next frame: white cover is now on screen -> reveal fires!
-  advanceRaf(50, 50);
-  assert.equal(revealed, 1);
-  assert.equal(revealEvents, 1);
-  assert.equal(win.__agGcIntroWhiteCovered, true);
-  assert.equal(doc.documentElement.getAttribute(introMod.GATE_ATTR), 'white-covered');
-  assert.equal(doc.documentElement.getAttribute(introMod.ACTIVE_CRAB_ATTR), '1');
-  assert.equal(doc.documentElement.getAttribute(introMod.ACTIVE_CAT_ATTR), '1');
-
-  // After WAVE_END (t > 8.08s), Clawd is handed off while Cat is still entering in Act 6!
-  advanceRaf(5700, 50);
-  assert.equal(doc.documentElement.getAttribute(introMod.ACTIVE_CRAB_ATTR), null);
-  assert.equal(doc.documentElement.getAttribute(introMod.ACTIVE_CAT_ATTR), '1');
-
-  // After TOTAL_WITH_CAT, everything cleans up cleanly
-  advanceRaf(2500, 50);
-  assert.equal(finished, 1);
-  assert.equal(handle.active, false);
-  assert.equal(doc.documentElement.getAttribute(introMod.GATE_ATTR), null);
-  assert.equal(doc.documentElement.getAttribute(introMod.ACTIVE_CAT_ATTR), null);
-  assert.equal(doc.querySelector('.ag-gc-intro-overlay'), null);
-
-  // Also test Skip button cancels immediately when showCat: false and releases gate
-  let skippedFinish = 0;
-  const handle2 = introMod.playIntroTransition({
-    window: win,
-    document: doc,
-    catMod,
-    showCat: false,
-    onFinish: () => { skippedFinish += 1; },
-  });
-  const skipBtn = doc.querySelector('.ag-gc-intro-skip-btn');
-  assert.ok(skipBtn, 'Skip button should be mounted');
-  skipBtn.dispatchEvent({ type: 'click' });
-  assert.equal(skippedFinish, 1);
-  assert.equal(handle2.active, false);
-  assert.equal(win.__agGcIntroWhiteCovered, true);
-  assert.equal(doc.documentElement.getAttribute(introMod.GATE_ATTR), null);
-});
-
-test('ui-runtime independently controls showCat, enableDrag, enableIntro, popover & Claude Studio coexistence', () => {
-  const { win, doc, crabHit, stepRaf, advanceRaf } = createMockEnv({ withClawd: true, withCsStyle: true });
-  const persisted = [];
-  win.__agGeminiCompanionSetting = (raw) => persisted.push(JSON.parse(raw));
-
-  // Start with showCat: false, enableDrag: false, enableIntro: true
-  const api = uiMod.initGeminiCompanion(
-    { showCat: false, enableDrag: false, enableIntro: true, binding: '__agGeminiCompanionSetting', codeHash: 'v1' },
-    { window: win, document: doc, catMod, introMod },
-  );
-
   try {
-    // Intro started & paused data-ag-cs-style during Acts 1-2 with waiting gate
-    assert.equal(api.getState().introActive, true);
-    assert.equal(api.getState().catMounted, false);
-    assert.equal(api.getState().clawdHooked, true);
-    assert.equal(api.getState().whiteCovered, false);
-    assert.equal(doc.documentElement.getAttribute('data-ag-cs-style'), null);
-    assert.equal(doc.documentElement.getAttribute(uiMod.INTRO_GATE_ATTR), 'waiting');
-
-    // Reach WHITE_FULL + 1 commit frame -> Claude Studio style restores silently underneath!
-    stepRaf(100);
-    advanceRaf(2600, 50);
-    assert.equal(doc.documentElement.getAttribute('data-ag-cs-style'), '1');
-    assert.equal(api.getState().whiteCovered, true);
-    assert.equal(doc.documentElement.getAttribute(uiMod.INTRO_GATE_ATTR), null);
-
-    // Complete intro (no cat)
-    advanceRaf(6000, 50);
-    assert.equal(api.getState().introActive, false);
-    assert.equal(api.getState().catMounted, false);
-
-    // Toggle showCat -> true via Quick Settings popover (opened by right-clicking Clawd!)
-    crabHit.dispatchEvent({ type: 'contextmenu', clientX: 900, clientY: 600 });
-    const pop = doc.querySelector('.ag-gc-settings-pop');
-    assert.ok(pop, 'Right-clicking Clawd should open Quick Settings popover');
-    const showCatRow = pop.querySelector('[data-row-key="showCat"]');
-    showCatRow.dispatchEvent({ type: 'click' });
-    assert.equal(api.getState().settings.showCat, true);
-    assert.equal(api.getState().catMounted, true);
-    assert.deepEqual(persisted[0], { showCat: true });
-
-    // Verify enableDrag: false keeps cat data-drag-enabled="0", then enable it live
-    const catRoot = doc.querySelector('.ag-gc-gemini-cat');
-    assert.equal(catRoot.getAttribute('data-drag-enabled'), '0');
-    api.setSetting('enableDrag', true);
-    assert.equal(catRoot.getAttribute('data-drag-enabled'), '1');
-    assert.deepEqual(persisted[1], { enableDrag: true });
-
-    // Verify replayIntro works even when enableIntro is false and re-engages waiting gate
-    api.setSetting('enableIntro', false);
-    assert.equal(api.replayIntro(), true);
-    assert.equal(api.getState().introActive, true);
-    assert.equal(doc.documentElement.getAttribute(uiMod.INTRO_GATE_ATTR), 'waiting');
-    assert.equal(doc.documentElement.getAttribute('data-ag-cs-style'), null);
+    assert.equal(api1.getState().catMounted, true);
+    assert.equal(api1.getState().whaleMounted, true);
+    assert.equal(api1.getState().catSuppressed, false);
+    assert.equal(api1.getState().dockStops, 2);
+    assert.equal(api1.getState().viewMode, 'dark');
+    const whale1 = standalone.doc.querySelector('.ag-wc-deepseek-whale');
+    assert.equal(whale1.getAttribute('data-coexist-cs'), '0');
+    const track1 = standalone.doc.querySelector('.ag-wc-theme-dock-track');
+    assert.ok(track1, 'Theme dock must mount standalone');
+    assert.equal(track1.getAttribute('data-stops'), '2');
+    const slots1 = track1.querySelectorAll('.ag-wc-theme-dock-slot');
+    assert.deepEqual(slots1.map((s) => s.getAttribute('data-mode')), ['dark', 'studio', 'light']);
+    assert.equal(slots1[0].getAttribute('data-hidden'), '0');
+    assert.equal(slots1[1].getAttribute('data-hidden'), '1', 'Middle Crab slot must be hidden without Claude Studio');
+    assert.equal(slots1[2].getAttribute('data-hidden'), '0');
   } finally {
-    api.destroy();
+    api1.destroy();
   }
-  assert.equal(doc.querySelector('.ag-gc-gemini-cat'), null);
-  assert.equal(doc.querySelector('.ag-gc-settings-pop'), null);
-  assert.equal(doc.querySelector('.ag-gc-intro-overlay'), null);
-  assert.equal(doc.documentElement.getAttribute(uiMod.INTRO_GATE_ATTR), null);
-  assert.equal(win.__agGcIntroWhiteCovered, true);
-});
 
-test('cat-teardown-transition runs 5 acts with 7 white 极其, 12 deep-purple 对不起, and switches style after code-ocean cover', () => {
-  const { win, doc, stepRaf, advanceRaf, canvasStats } = createMockEnv({ withClawd: true, withCsStyle: true });
-  assert.equal(teardownMod.canRunTeardown(win, doc), true);
-  assert.equal(teardownMod.WHITE_JIQI_SLOTS.length, 7);
-  assert.equal(teardownMod.DEEP_PURPLE_SORRY_SLOTS.length, 12);
-
-  let switched = 0;
-  let finished = 0;
-  const handle = teardownMod.playCatTeardownTransition({
-    window: win,
-    document: doc,
-    catMod,
-    showCat: true,
-    onStyleSwitchReady: () => { switched += 1; },
-    onFinish: () => { finished += 1; },
+  // 2) With Claude Studio (NO legacy gemini-companion): mounts own Cat beside Clawd + Whale on left + Clawd free-drag + 3-stop dock!
+  const withCs = createEnv({ withClaudeStudio: true, withClawd: true, withExternalCat: false });
+  const api2 = uiMod.initWhaleCatCompanion({ enableIntro: false }, {
+    window: withCs.win, document: withCs.doc, catMod, whaleMod, introMod, crabIntroMod, teardownMod,
   });
-  assert.ok(handle && handle.active);
-  assert.equal(doc.documentElement.getAttribute(teardownMod.ACTIVE_CAT_ATTR), '1');
+  try {
+    assert.equal(api2.getState().catSuppressed, false, 'Own purple cat MUST mount alongside Claude Studio when legacy gemini-companion is absent');
+    assert.equal(api2.getState().catMounted, true);
+    assert.equal(api2.getState().whaleMounted, true);
+    assert.equal(api2.getState().clawdHooked, true, 'Must automatically hook Clawd free-drag when Claude Studio Crab exists');
+    assert.equal(api2.getState().dockStops, 3);
+    assert.equal(api2.getState().viewMode, 'studio');
+    const whale2 = withCs.doc.querySelector('.ag-wc-deepseek-whale');
+    assert.equal(whale2.getAttribute('data-coexist-cs'), '1');
+    assert.equal(whale2.getAttribute('data-has-clawd'), '1');
+    assert.equal(whale2.getAttribute('data-has-cat'), '1');
+    const track2 = withCs.doc.querySelector('.ag-wc-theme-dock-track');
+    assert.ok(track2);
+    assert.equal(track2.getAttribute('data-stops'), '3');
+    const slots2 = track2.querySelectorAll('.ag-wc-theme-dock-slot');
+    assert.deepEqual(slots2.map((s) => s.getAttribute('data-mode')), ['dark', 'studio', 'light']);
+    assert.deepEqual(slots2.map((s) => s.getAttribute('data-hidden')), ['0', '0', '0'], 'All 3 stops (Cat | Crab | Whale) must be visible with Claude Studio');
+    assert.equal(withCs.doc.documentElement.getAttribute('data-ag-cs-style'), '1');
+  } finally {
+    api2.destroy();
+  }
+  assert.equal(withCs.doc.documentElement.getAttribute('data-ag-cs-style'), '1');
 
-  // Frame 0 + 3s stutter MUST NOT prematurely switch style before code ocean covers screen!
-  stepRaf(1000);
-  stepRaf(4000);
-  assert.equal(switched, 0);
+  // 3) Legacy gemini-companion coexistence guard: if .ag-gc-gemini-cat / .ag-gc-style-dock still exist, avoid duplicates and restore once removed!
+  const withLegacy = createEnv({ withClaudeStudio: true, withClawd: true, withExternalCat: true });
+  const extDock = withLegacy.doc.createElement('div');
+  extDock.className = 'ag-gc-style-dock';
+  withLegacy.doc.body.appendChild(extDock);
+  const api3 = uiMod.initWhaleCatCompanion({ enableIntro: false }, {
+    window: withLegacy.win, document: withLegacy.doc, catMod, whaleMod, introMod, crabIntroMod, teardownMod,
+  });
+  try {
+    assert.equal(api3.getState().catSuppressed, true, 'Own Cat hides only while legacy .ag-gc-gemini-cat exists');
+    assert.equal(api3.getState().catMounted, false);
+    assert.equal(api3.getState().hasExternalDock, true);
+    assert.equal(api3.getState().themeDockMounted, false, 'Only one switcher bar may appear at a time');
+    assert.equal(withLegacy.doc.querySelector('.ag-wc-theme-dock'), null);
 
-  // Advance just past CODE_FULL (3.40s) + 1 commit frame -> style switch fires!
-  advanceRaf(3550, 50);
-  assert.equal(switched, 1);
-
-  // Verify Layer 1 code lines measure actual monospace advance and exceed full viewport width (no right-edge cutoff!)
-  // Mock measureText uses 6.0px/char on W=1280 -> needs >= ceil(1280 / 6.0) = 214 chars (old cw=7.4 only gave 175).
-  assert.ok(canvasStats.maxFillTextLen >= 220, `Expected Layer 1 line length >= 220, got ${canvasStats.maxFillTextLen}`);
-
-  // Advance through 3+3 claw rips, X-slash paper tear, and in-place starlight blink-hop to completion
-  advanceRaf(4600, 50);
-  assert.equal(finished, 1);
-  assert.equal(handle.active, false);
-  assert.equal(doc.querySelector('.ag-gc-teardown-overlay'), null);
-  assert.equal(doc.documentElement.getAttribute(teardownMod.ACTIVE_CAT_ATTR), null);
+    // Removing legacy dock restores our unified 3-stop dock cleanly
+    extDock.remove();
+    api3.refreshConfig({ enableThemeSwitch: true });
+    assert.equal(api3.getState().hasExternalDock, false);
+    assert.equal(api3.getState().themeDockMounted, true);
+    assert.equal(withLegacy.doc.querySelector('.ag-wc-theme-dock-track').getAttribute('data-stops'), '3');
+  } finally {
+    api3.destroy();
+  }
 });
 
-test('bottom-right hidden slider toggles Studio -> Native (Cat teardown) and Native -> Studio (Clawd intro) preserving both mascots', () => {
-  const { win, doc, stepRaf, advanceRaf } = createMockEnv({ withClawd: true, withCsStyle: true });
-  let unpatchedRefreshCalls = 0;
-  win.__agClaudeStudio = {
-    refreshConfig() {
-      unpatchedRefreshCalls += 1;
-      doc.documentElement.setAttribute('data-ag-cs-style', '1');
-    },
-  };
-  const api = uiMod.initGeminiCompanion(
-    { showCat: true, enableDrag: true, enableIntro: false },
-    { window: win, document: doc, catMod, introMod, teardownMod },
-  );
-
+test('3-mode Claude Studio switching: Cat (native Dark) <-> Crab (Claude Studio) <-> Whale (native Light)', () => {
+  const { win, doc, themePushLog, getThemeState, stepFrames } = createEnv({
+    initialTheme: 'dark',
+    withClaudeStudio: true,
+    withClawd: true,
+    withExternalCat: false,
+  });
+  const api = uiMod.initWhaleCatCompanion({ enableIntro: false }, {
+    window: win, document: doc, catMod, whaleMod, introMod, crabIntroMod, teardownMod,
+  });
   try {
-    assert.equal(api.getState().styleMode, 'studio');
-    assert.equal(api.getState().styleDockMounted, true);
-    assert.equal(api.getState().catMounted, true);
-    assert.equal(api.getState().clawdHooked, true);
+    assert.equal(api.getState().viewMode, 'studio');
+    assert.equal(doc.documentElement.getAttribute('data-ag-cs-style'), '1');
 
-    const track = doc.querySelector('.ag-gc-style-dock-track');
-    assert.ok(track, 'Bottom-right hidden style toggle track should mount when Claude Studio is present');
-    assert.equal(track.getAttribute('data-side'), 'right');
-
-    // Click slider (Studio -> Native): plays Cat teardown animation!
-    track.dispatchEvent({ type: 'click' });
+    // 1) Claude Studio -> Cat (AGY Native Dark): plays Cat teardown, hides CS layer, sets Dark (3), hides Whale then water-emerges!
+    const darkSlot = doc.querySelector('.ag-wc-theme-dock-slot[data-mode="dark"]');
+    darkSlot.dispatchEvent({ type: 'click' });
     assert.equal(api.getState().teardownActive, true);
-    assert.equal(doc.documentElement.getAttribute('data-ag-cs-style'), '1', 'Style stays studio until code ocean fills screen');
-
-    // Advance past CODE_FULL -> switches ONLY style to native while keeping both mascots mounted!
-    stepRaf(100);
-    advanceRaf(3600, 50);
-    assert.equal(api.getState().styleMode, 'native');
-    assert.equal(doc.documentElement.getAttribute(uiMod.STYLE_MODE_ATTR), 'native');
-    assert.equal(doc.documentElement.getAttribute('data-ag-cs-style'), null);
-    assert.equal(unpatchedRefreshCalls, 0, 'Switching to native must NOT trigger unpatched Claude Studio refreshConfig to re-stamp data-ag-cs-style');
-    assert.equal(track.getAttribute('data-side'), 'left');
-
-    // Finish teardown animation
-    advanceRaf(4600, 50);
+    stepFrames(95, 40); // past CODE_FULL (~3.76s)
+    assert.equal(doc.documentElement.getAttribute('data-ag-cs-style'), null, 'Claude Studio style layer must be disabled in native Dark mode');
+    assert.equal(doc.documentElement.getAttribute('data-ag-wc-style-mode'), 'native');
+    assert.deepEqual(themePushLog, [3]);
+    assert.equal(api.getState().viewMode, 'dark');
+    stepFrames(93, 45); // past TOTAL (7.75s)
     assert.equal(api.getState().teardownActive, false);
-    assert.equal(api.getState().catMounted, true);
-    assert.equal(api.getState().clawdHooked, true);
+    assert.equal(api.getState().whaleMood, 'emerge', 'Whale must emerge from water after Cat teardown finishes');
+    stepFrames(35, 45);
+    assert.equal(api.getState().whaleMood, 'swim');
 
-    // Click slider again (Native -> Studio): plays Clawd switch intro (pre-dash + knock tumble + 6-act intro)!
-    track.dispatchEvent({ type: 'click' });
+    // 2) Cat (Dark) -> Whale (AGY Native Light): plays Whale 5-act ocean-code, keeps CS hidden, sets Light (2)!
+    const lightSlot = doc.querySelector('.ag-wc-theme-dock-slot[data-mode="light"]');
+    lightSlot.dispatchEvent({ type: 'click' });
     assert.equal(api.getState().introActive, true);
-    assert.equal(doc.documentElement.getAttribute('data-ag-cs-style'), null);
-    assert.equal(doc.documentElement.getAttribute(introMod.ACTIVE_CRAB_ATTR), '1', 'Switch intro hides live Clawd immediately for Canvas dash-out');
-
-    // HUD top/bottom bars must NOT be hidden by intro waiting CSS rules!
-    const allCss = doc.querySelectorAll('style').map((s) => s.textContent || '').join('\n');
-    assert.equal(allCss.includes('.ag-cs-hud-top-bar'), false, 'HUD top bar must stay visible during transitions');
-    assert.equal(allCss.includes('.ag-cs-hud-bottom-bar'), false, 'HUD bottom bar must stay visible during transitions');
-
-    // Advance 2600ms: still before WHITE_FULL due to 0.62s pre-dash exit!
-    stepRaf(200);
-    advanceRaf(2600, 50);
-    assert.equal(doc.documentElement.getAttribute('data-ag-cs-style'), null);
-
-    // Advance past PRE_DASH_DUR (0.62s) + WHITE_FULL (2.46s) + 1 commit frame -> restores studio style behind white cover!
-    advanceRaf(700, 50);
-    assert.equal(api.getState().styleMode, 'studio');
-    assert.equal(doc.documentElement.getAttribute(uiMod.STYLE_MODE_ATTR), null);
-    assert.equal(doc.documentElement.getAttribute('data-ag-cs-style'), '1');
-    assert.equal(track.getAttribute('data-side'), 'right');
-
-    // Finish switch intro cleanly
-    advanceRaf(8000, 50);
+    assert.equal(api.getState().activeIntroKind, 'whale');
+    stepFrames(375, 45); // complete full Whale ocean-code transition
     assert.equal(api.getState().introActive, false);
-    assert.equal(doc.documentElement.getAttribute(introMod.ACTIVE_CRAB_ATTR), null);
-    assert.equal(doc.documentElement.getAttribute(introMod.ACTIVE_CAT_ATTR), null);
+    assert.equal(getThemeState(), 2);
+    assert.equal(api.getState().viewMode, 'light');
+    assert.equal(doc.documentElement.getAttribute('data-ag-cs-style'), null, 'Claude Studio style layer must stay disabled in native Light mode');
+    assert.equal(doc.documentElement.getAttribute('data-ag-wc-style-mode'), 'native');
 
-    // Disabling enableStyleSwitch hides bottom-right dock and cleanly restores studio style if native!
-    api.setStyleMode('native', { animate: false });
-    assert.equal(api.getState().styleMode, 'native');
-    api.setSetting('enableStyleSwitch', false);
-    assert.equal(api.getState().styleDockMounted, false);
-    assert.equal(doc.querySelector('.ag-gc-style-dock'), null);
-    assert.equal(api.getState().styleMode, 'studio');
-    assert.equal(doc.documentElement.getAttribute('data-ag-cs-style'), '1');
-
-    // Re-enabling enableStyleSwitch immediately re-mounts bottom-right dock
-    api.setSetting('enableStyleSwitch', true);
-    assert.equal(api.getState().styleDockMounted, true);
-    assert.ok(doc.querySelector('.ag-gc-style-dock'));
+    // 3) Whale (Light) -> Crab (Claude Studio): plays bundled Clawd 6-act intro + Whale knock-tumble -> restores CS -> Whale water-emerges!
+    const studioSlot = doc.querySelector('.ag-wc-theme-dock-slot[data-mode="studio"]');
+    studioSlot.dispatchEvent({ type: 'click' });
+    assert.equal(api.getState().introActive, true);
+    assert.equal(api.getState().activeIntroKind, 'crab');
+    assert.equal(api.getState().whaleMood, 'knock-tumble', 'Whale must perform knock-tumble when switching to Claude Studio');
+    stepFrames(90, 40); // past PRE_DASH (0.62s) + WHITE_FULL (2.46s)
+    assert.equal(doc.documentElement.getAttribute('data-ag-cs-style'), '1', 'Claude Studio style layer must restore at WHITE_FULL');
+    assert.equal(doc.documentElement.getAttribute('data-ag-wc-style-mode'), null);
+    assert.equal(api.getState().viewMode, 'studio');
+    stepFrames(164, 45); // right past Clawd 6-act + Cat entrance (~10.73s) -> ~10.94s
+    assert.equal(api.getState().introActive, false);
+    assert.equal(api.getState().whaleMood, 'emerge', 'Whale must emerge from water after Clawd 6-act intro finishes');
+    stepFrames(35, 45);
+    assert.equal(api.getState().whaleMood, 'swim');
   } finally {
     api.destroy();
   }
-  assert.equal(doc.querySelector('.ag-gc-style-dock'), null);
 });
 
-test('ui-runtime works standalone (solo mode) when Claude Studio is not installed', () => {
-  const { win, doc } = createMockEnv({ withClawd: false, withCsStyle: false });
-  const api = uiMod.initGeminiCompanion(
-    { showCat: true, enableDrag: true, enableIntro: false },
-    { window: win, document: doc, catMod, introMod },
-  );
+test('Whale 5-act ocean-code transition hides live whale, waits for opaque ocean cover, and switches to Light Mode (2)', () => {
+  const { win, doc, themePushLog, getThemeState, stepFrames } = createEnv({ initialTheme: 'dark' });
+  const api = uiMod.initWhaleCatCompanion({ enableIntro: false }, {
+    window: win, document: doc, catMod, whaleMod, introMod, teardownMod,
+  });
+  assert.equal(api.getState().nativeTheme, 'dark');
 
+  // Verify timing invariants:
+  // - Underwater blocky shadow strictly starts AFTER chibi pets are washed under railY
+  // - 1 full lap (2.30s at identical speed) + smooth forward half-lap surfacing (1.20s) precedes breach
+  // - Breach & re-entry splash precede full ocean cover
+  assert.ok(introMod.TIMING.SHADOW_START > introMod.TIMING.WAVE_WASH_END, 'Underwater shadow must appear strictly after wave wash finishes');
+  assert.equal(introMod.TIMING.BRIDGE_START, 4.02, '1 full lap at 2.30s/lap should reach surfacing bridge at 4.02s');
+  assert.equal(introMod.TIMING.BREACH_START, 5.22, 'Half-lap surfacing bridge should breach at 5.22s');
+  assert.ok(introMod.TIMING.BREACH_REENTRY > introMod.TIMING.BREACH_START, 'Blue-ocean re-entry splash must follow happy breach arc');
+
+  // Add realistic open-canvas wrapper inside #root to verify shadow mounts behind #root & tags water panes
+  const appRoot = doc.getElementById('root');
+  const shell = doc.createElement('div');
+  shell.className = 'agy-shell';
+  const conv = doc.createElement('div');
+  conv.setAttribute('data-testid', 'conversation-view');
+  shell.appendChild(conv);
+  appRoot.appendChild(shell);
+
+  // Switch to Light Mode -> triggers DeepSeek Whale ocean-code transition
+  api.setNativeTheme('light', { animate: true });
+  assert.equal(api.getState().introActive, true);
+  assert.equal(api.getState().teardownActive, false);
+  // Live DOM whale must be hidden immediately so it does not stay at its perch during animation
+  assert.equal(doc.documentElement.getAttribute(introMod.ACTIVE_WHALE_ATTR), '1');
+  const shadowHost = doc.querySelector('.' + introMod.SHADOW_HOST_CLASS);
+  assert.ok(shadowHost, 'Underwater shadow host must mount separately');
+  assert.ok(doc.body.children.indexOf(shadowHost) < doc.body.children.indexOf(appRoot), 'Underwater shadow host must sit before #root so UI & text render above it');
+
+  // Mid-shadow phase (~3.0s): underwater layer active, live whale hidden, native theme must NOT switch yet!
+  stepFrames(75, 40);
+  assert.equal(themePushLog.length, 0, 'Must not switch theme before ocean code covers screen');
+  assert.equal(doc.documentElement.getAttribute(introMod.ACTIVE_WHALE_ATTR), '1', 'Live whale must remain hidden while swimming underwater');
+  assert.equal(doc.documentElement.getAttribute(introMod.UNDERWATER_ATTR), '1', 'Underwater mode must activate during Act 2 shadow swim');
+  assert.equal(shell.getAttribute(introMod.WATER_PANE_ATTR), '1', 'Open canvas shell must become transparent during shadow swim');
+
+  // Step through 1.5-lap surfacing bridge, breach + white code re-entry splash, solid ocean cover,
+  // reverse 3-layer code drip, landing white code splash & cat entrance (>11.9s total)
+  stepFrames(240, 45);
+  assert.deepEqual(themePushLog, [2], 'Whale ocean-code animation must switch AGY native theme to LIGHT (2)');
+  assert.equal(getThemeState(), 2);
+  assert.equal(api.getState().nativeTheme, 'light');
   assert.equal(api.getState().introActive, false);
-  assert.equal(api.getState().catMounted, true);
-  assert.equal(api.getState().clawdHooked, false);
-  const catRoot = doc.querySelector('.ag-gc-gemini-cat');
-  assert.equal(catRoot.getAttribute('data-solo'), '1');
-
-  // Alt+Shift+G toggles settings popover
-  doc.dispatchEvent({ type: 'keydown', altKey: true, shiftKey: true, key: 'G' });
-  assert.ok(doc.querySelector('.ag-gc-settings-pop'));
-  doc.dispatchEvent({ type: 'keydown', key: 'Escape' });
-  assert.equal(doc.querySelector('.ag-gc-settings-pop'), null);
-
+  assert.equal(doc.documentElement.getAttribute(introMod.ACTIVE_WHALE_ATTR), null, 'Live whale must unhide cleanly after landing');
+  assert.equal(doc.documentElement.getAttribute(introMod.ACTIVE_CRAB_ATTR), null, 'Crab hidden attr must clean up after animation');
+  assert.equal(doc.documentElement.getAttribute(introMod.UNDERWATER_ATTR), null, 'Underwater mode must clean up cleanly');
+  assert.equal(shell.getAttribute(introMod.WATER_PANE_ATTR), null, 'Water pane attribute must clean up cleanly');
+  assert.equal(doc.querySelector('.' + introMod.SHADOW_HOST_CLASS), null, 'Shadow host must remove cleanly on finish');
   api.destroy();
 });
 
-test('plugin/mcp-host.js answers MCP initialize & tools/list with 0 tools and exits cleanly on EOF', async () => {
-  const child = spawn(process.execPath, [path.join(ROOT, 'plugin', 'mcp-host.js')], {
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', AG_CDP_PORT: '1' },
-    stdio: ['pipe', 'pipe', 'pipe'],
+test('Cat 5-act teardown animation switches AGY natively to Dark Mode (3) after solid code cover', () => {
+  const { win, doc, themePushLog, getThemeState, stepFrames } = createEnv({ initialTheme: 'light' });
+  const api = uiMod.initWhaleCatCompanion({ enableIntro: false }, {
+    window: win, document: doc, catMod, whaleMod, introMod, teardownMod,
+  });
+  try {
+    assert.equal(api.getState().nativeTheme, 'light');
+
+    // Switch to Dark Mode -> triggers Gemini Cat 5-act teardown transition
+    api.setNativeTheme('dark', { animate: true });
+    assert.equal(api.getState().teardownActive, true);
+    assert.equal(api.getState().introActive, false);
+
+    // Before CODE_FULL (3.40s), native theme must NOT switch AND Whale must still stay visible!
+    stepFrames(50, 40); // ~1.96s
+    assert.equal(themePushLog.length, 0, 'Must not switch theme before purple code ocean covers screen');
+    assert.equal(doc.documentElement.getAttribute(teardownMod.ACTIVE_WHALE_ATTR), null, 'Whale must stay visible before purple covers screen');
+
+    // Right after CODE_FULL (~3.76s), native theme switches to DARK (3) AND Whale disappears under purple cover!
+    stepFrames(45, 40); // ~3.76s
+    assert.deepEqual(themePushLog, [3], 'Cat teardown animation must switch AGY native theme to DARK (3) at CODE_FULL');
+    assert.equal(doc.documentElement.getAttribute(teardownMod.ACTIVE_WHALE_ATTR), '1', 'Whale must hide once purple code ocean covers screen');
+
+    // Step right past TOTAL (7.75s -> ~7.95s): Cat finishes, Whale unhides & immediately starts emerging from water!
+    stepFrames(93, 45);
+    assert.equal(getThemeState(), 3);
+    assert.equal(api.getState().nativeTheme, 'dark');
+    assert.equal(api.getState().teardownActive, false);
+    assert.equal(doc.documentElement.getAttribute(teardownMod.ACTIVE_WHALE_ATTR), null, 'Whale must unhide cleanly when Cat teardown finishes');
+    assert.equal(api.getState().whaleMood, 'emerge', 'Whale must emerge from water after Cat teardown finishes');
+    // Let water-emerge (1.18s) finish -> smoothly back to swimming!
+    stepFrames(35, 45);
+    assert.equal(api.getState().whaleMood, 'swim');
+  } finally {
+    api.destroy();
+  }
+});
+
+test('External gemini-companion Cat teardown hides Whale at code-covered and emerges Whale on finish', () => {
+  const { win, doc, stepFrames } = createEnv({ initialTheme: 'light', withClaudeStudio: true, withClawd: true, withExternalCat: true });
+  const api = uiMod.initWhaleCatCompanion({ enableIntro: false }, {
+    window: win, document: doc, catMod, whaleMod, introMod, teardownMod,
+  });
+  assert.equal(api.getState().whaleMounted, true);
+  assert.equal(api.getState().whaleMood, 'swim');
+
+  // Simulate gemini-companion starting its Cat teardown overlay
+  const gcOverlay = doc.createElement('div');
+  gcOverlay.className = 'ag-gc-teardown-overlay';
+  doc.body.appendChild(gcOverlay);
+  // Before purple covers screen, Whale remains swimming
+  assert.equal(api.getState().whaleMood, 'swim');
+
+  // Purple code ocean covers screen -> gemini-companion dispatches ag-gc-style-mode { reason: 'code-covered' }
+  win.dispatchEvent({ type: 'ag-gc-style-mode', detail: { mode: 'native', reason: 'code-covered' } });
+  assert.equal(api.getState().whaleMood, 'submerged', 'Whale must disappear once external Cat teardown covers screen with purple');
+
+  // External Cat teardown finishes -> overlay removed & finish event dispatched
+  gcOverlay.remove();
+  win.dispatchEvent({ type: 'ag-gc-style-mode', detail: { mode: 'native', reason: 'finish' } });
+  assert.equal(api.getState().whaleMood, 'emerge', 'Whale must emerge from water after external Cat teardown finishes');
+  stepFrames(35, 45);
+  assert.equal(api.getState().whaleMood, 'swim');
+  api.destroy();
+});
+
+test('runtime bundle builds cleanly with non-empty hash and REMOVE_EXPRESSION cleans everything', () => {
+  const bundle = cdp.readRuntimeBundle();
+  assert.ok(bundle.length > 20000);
+  const expr = cdp.buildInjectExpression();
+  assert.ok(expr.includes('__agWcUiMain'));
+  assert.ok(cdp.REMOVE_EXPRESSION.includes('__agWhaleCatCompanion'));
+
+  // Verify all 3 pets layer cleanly in front of Antigravity seasonal overlays (snow/frost)
+  // AND Claude Studio caret/spinner/hint leaks are suppressed in native mode!
+  const { win, doc } = createEnv({ withClaudeStudio: true, withClawd: true });
+  const api = uiMod.initWhaleCatCompanion({ enableIntro: false }, {
+    window: win, document: doc, catMod, whaleMod, introMod, crabIntroMod, teardownMod,
+  });
+  try {
+    const uiCss = doc.getElementById(uiMod.UI_STYLE_ID).textContent;
+    const catCss = doc.getElementById(catMod.CAT_STYLE_ID).textContent;
+    const whaleCss = doc.getElementById(whaleMod.WHALE_STYLE_ID).textContent;
+    assert.match(uiCss, /\.surface-composer>\.surface-composer-card,\.agy-floating-composer-pill>\.surface-composer-card\{z-index:auto!important;\}/);
+    assert.match(uiCss, /\.surface-composer-card>\[data-testid="holiday-frost-overlay"\]\{z-index:0!important;\}/);
+    assert.match(uiCss, /\[data-testid="holiday-snow-overlay"\]\{z-index:5!important;\}/);
+    assert.match(uiCss, /\.ag-cs-crab,\.ag-gc-gemini-cat\{z-index:12!important;\}/);
+    assert.match(uiCss, /html\[data-ag-wc-style-mode="native"\] \.ag-cs-smooth-caret/);
+    assert.match(uiCss, /html\[data-ag-wc-style-mode="native"\] \.ag-cs-working-dots/);
+    assert.match(uiCss, /html\[data-ag-wc-style-mode="native"\] \.ag-cs-compact-hint/);
+    assert.match(catCss, /z-index:12!important;/);
+    assert.match(whaleCss, /z-index:12!important;/);
+  } finally {
+    api.destroy();
+  }
+});
+
+test('Startup animation rules: Claude Studio -> Crab intro (even before CS DOM mounts); Standalone Light -> Whale; Standalone Dark -> Cat', () => {
+  // 1) Claude Studio installed, even BEFORE Claude Studio has injected its DOM/window globals (startup race condition!)
+  const csRace = createEnv({ initialTheme: 'light', withClaudeStudio: false, withClawd: false });
+  const apiCs = uiMod.initWhaleCatCompanion({ enableIntro: true, claudeStudioInstalled: true }, {
+    window: csRace.win, document: csRace.doc, catMod, whaleMod, introMod, crabIntroMod, teardownMod,
+  });
+  try {
+    assert.equal(apiCs.getState().coexistClaudeStudio, true);
+    assert.equal(apiCs.getState().introActive, true);
+    assert.equal(apiCs.getState().activeIntroKind, 'crab', 'Must play Crab intro on startup when Claude Studio is installed, even before CS injects');
+    assert.equal(apiCs.getState().teardownActive, false);
+  } finally {
+    apiCs.destroy();
+  }
+
+  // 2) Standalone (no Claude Studio) + Light theme -> plays Whale intro
+  const standaloneLight = createEnv({ initialTheme: 'light', withClaudeStudio: false, withClawd: false });
+  const apiLight = uiMod.initWhaleCatCompanion({ enableIntro: true, claudeStudioInstalled: false }, {
+    window: standaloneLight.win, document: standaloneLight.doc, catMod, whaleMod, introMod, crabIntroMod, teardownMod,
+  });
+  try {
+    assert.equal(apiLight.getState().introActive, true);
+    assert.equal(apiLight.getState().activeIntroKind, 'whale', 'Standalone Light startup must play Whale intro');
+    assert.equal(apiLight.getState().teardownActive, false);
+  } finally {
+    apiLight.destroy();
+  }
+
+  // 3) Standalone (no Claude Studio) + Dark theme -> plays Cat animation
+  const standaloneDark = createEnv({ initialTheme: 'dark', withClaudeStudio: false, withClawd: false });
+  const apiDark = uiMod.initWhaleCatCompanion({ enableIntro: true, claudeStudioInstalled: false }, {
+    window: standaloneDark.win, document: standaloneDark.doc, catMod, whaleMod, introMod, crabIntroMod, teardownMod,
+  });
+  try {
+    assert.equal(apiDark.getState().teardownActive, true, 'Standalone Dark startup must play Cat animation');
+    assert.equal(apiDark.getState().introActive, false);
+  } finally {
+    apiDark.destroy();
+  }
+});
+
+test('Whale drag-release falls into water, splashes & sinks underwater, emerges, and swims back at exact water-line height', () => {
+  const { win, doc, inputBox, stepFrames } = createEnv();
+  const inst = whaleMod.createDeepSeekWhaleInstance({ window: win, document: doc, catMod });
+  inputBox.appendChild(inst.root);
+  inst.root.getBoundingClientRect = () => ({
+    left: 600 + inst.physics.state.dx,
+    top: 560 + inst.physics.state.dy,
+    width: 136,
+    height: 88,
+    right: 736 + inst.physics.state.dx,
+    bottom: 648 + inst.physics.state.dy,
   });
 
-  const responses = [];
-  let buf = '';
-  child.stdout.on('data', (chunk) => {
-    buf += chunk.toString('utf8');
-    const lines = buf.split('\n');
-    buf = lines.pop() || '';
-    for (const line of lines) {
-      if (line.trim()) responses.push(JSON.parse(line));
-    }
-  });
+  // 1) Drag whale up-left above the composer water rail and release
+  inst.physics.beginDrag(668, 637, inst.getSwimX(), -1);
+  assert.equal(inst.physics.state.phase, 'dragging');
+  inst.physics.moveDrag(468, 457); // dx ≈ -200, dy = -180
+  assert.ok(inst.physics.state.dx < -150);
+  assert.ok(inst.physics.state.dy < -150);
+  inst.physics.releaseDrag();
+  assert.equal(inst.physics.state.phase, 'falling');
 
-  child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }) + '\n');
-  child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} }) + '\n');
+  // Step through gravity fall -> continuous-velocity splash & sink -> emerge -> swim back -> perched
+  const seenPhases = new Set(['falling']);
+  let firstSinkVy = null;
+  let emergingDy = null;
+  let returningMaxAbsDy = 0;
+  for (let i = 0; i < 160; i++) {
+    stepFrames(1, 25);
+    const ph = inst.physics.state.phase;
+    seenPhases.add(ph);
+    if (ph === 'sinking' && firstSinkVy === null) firstSinkVy = inst.physics.state.sinkVy;
+    if (ph === 'emerging') emergingDy = inst.physics.state.dy;
+    if (ph === 'returning') returningMaxAbsDy = Math.max(returningMaxAbsDy, Math.abs(inst.physics.state.dy));
+    if (ph === 'perched') break;
+  }
 
-  await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('MCP host timed out')), 4000);
-    const check = setInterval(() => {
-      if (responses.length >= 2) {
-        clearInterval(check);
-        clearTimeout(timer);
-        resolve();
-      }
-    }, 25);
-  });
+  assert.ok(seenPhases.has('sinking'), 'Whale must splash and sink underwater on water impact');
+  assert.ok(firstSinkVy >= 200, 'Whale must carry falling velocity seamlessly into water without stalling');
+  assert.ok(seenPhases.has('emerging'), 'Whale must emerge back out of the water after sinking');
+  assert.ok(seenPhases.has('returning'), 'Whale must swim horizontally back to home after emerging');
+  assert.equal(inst.physics.state.phase, 'perched', 'Whale must finish back in perched state');
+  assert.equal(emergingDy, 0, 'Whale must emerge at exact composer water line (dy === 0)');
+  assert.equal(returningMaxAbsDy, 0, 'Whale must swim back at exact composer water line (dy === 0)');
+  assert.equal(inst.root.style.transform, '', 'Transform must reset cleanly upon arrival');
 
-  assert.equal(responses[0].id, 1);
-  assert.equal(responses[0].result.serverInfo.name, 'agy-gemini-companion-host');
-  assert.equal(responses[1].id, 2);
-  assert.deepEqual(responses[1].result.tools, []);
+  // 2) Drag whale BELOW the composer rail -> splashes into bottom edge, sinks, then emerges at composer water line (dy === 0) & swims home!
+  inst.physics.beginDrag(668, 637, 0, 1);
+  inst.physics.moveDrag(520, 710); // dx = -148, dy = +73 (> 14)
+  assert.ok(inst.physics.state.dy > 14);
+  inst.physics.releaseDrag();
+  assert.equal(inst.physics.state.phase, 'falling');
 
-  const exitCode = await new Promise((resolve) => {
-    child.once('exit', (code) => resolve(code));
-    child.stdin.end();
-  });
-  assert.equal(exitCode, 0);
+  const belowPhases = new Set();
+  let belowEmergeDy = null;
+  for (let i = 0; i < 160; i++) {
+    stepFrames(1, 25);
+    const ph = inst.physics.state.phase;
+    belowPhases.add(ph);
+    if (ph === 'emerging') belowEmergeDy = inst.physics.state.dy;
+    if (ph === 'perched') break;
+  }
+  assert.ok(belowPhases.has('sinking'));
+  assert.ok(belowPhases.has('emerging'));
+  assert.ok(belowPhases.has('returning'));
+  assert.equal(belowEmergeDy, 0, 'Even when dropped below composer, whale emerges cleanly at composer water line (dy === 0)');
+  assert.equal(inst.physics.state.phase, 'perched');
+
+  inst.destroy();
 });

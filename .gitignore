@@ -1,0 +1,7 @@
+config.json
+watch.log
+.watch.pid
+.DS_Store
+Thumbs.db
+node_modules/
+*.zip

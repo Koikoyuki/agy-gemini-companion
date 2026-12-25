@@ -1,6 +1,7 @@
 {
   "showCat": true,
+  "showWhale": true,
   "enableDrag": true,
   "enableIntro": true,
-  "enableStyleSwitch": true
+  "enableThemeSwitch": true
 }

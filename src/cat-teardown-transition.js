@@ -1,28 +1,22 @@
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.__agGcCatTeardown = factory();
+  else root.__agWcCatTeardown = factory();
 })(typeof globalThis !== 'undefined' ? globalThis : window, function () {
-  // Full 5-Act "Gemini Cat Teardown" Transition (Claude Studio -> Native AGY Default Style):
-  // Palette extracted from Gemini anime character design:
-  //   Theme Purple (#9d8df2 / #a68df3 / #d398f4), Deep Midnight Purple (#19162b / #26213d / #30245c),
-  //   Sparse Metallic Gold (#e8bd55 / #fce396), Light Sky Blue (#8ecdf8 / #c4ecff).
-  //
-  // 1. Extra-large 3D top-down code mug drops onto top-left of composer with gold/blue clink rings;
-  //    Gemini Cat spots it, runs over with smug eyes, taps once, then shoves it over into a 3D sideways cylinder.
-  // 2. Liquid Gemini-palette code ocean pours out of the tilted oval rim like spilled water to flood the screen
-  //    (hiding 7 large thin white 「极其」 and 8 subtle deep-purple 「对不起」).
-  //    At CODE_FULL (+1 committed frame), onStyleSwitchReady() silently switches page style to native AGY underneath.
-  // 3. Hero-scale close-up Gemini Cat (matching Act 1 knocking Clawd scale) sweeps along two crossed
-  //    triple-claw slashes (/// top-right->bottom-left, then \\\ top-left->bottom-right), tearing jagged slits
-  //    that peek the real live native AGY DOM underneath.
-  // 4. The Code Space rips apart like real paper directly along the crossed X claw gashes into 4 jagged flaps
-  //    with paper-pulp rims, stretching fibers, 3D cast shadows, and fluttering code shreds.
-  // 5. In-place Gemini 4-point starlight blink-in right on Cat's perch beside Clawd (zero travel path),
-  //    synchronized with a lively celebratory vertical hop & radial star burst, then hands off to live DOM Cat.
+  // Full 5-Act "Gemini Cat Teardown" Transition -> Switches AGY natively to Dark Mode!
+  // Completely standalone (zero dependency on Claude Studio).
+  // 1. Extra-large 3D top-down code mug drops onto top-left of composer;
+  //    Gemini Cat runs over with smug eyes, taps once, then shoves it over into a sideways cylinder.
+  // 2. Liquid Gemini-palette deep-purple code ocean pours out to flood the screen
+  //    (hiding 7 thin white 「极其」 and 12 subtle deep-purple 「对不起」).
+  //    At CODE_FULL (+1 committed frame), onThemeSwitchReady() silently switches AGY to native Dark Mode.
+  // 3. Hero-scale close-up Gemini Cat sweeps two crossed triple-claw slashes (/// then \\\),
+  //    carving jagged slits with 3D curled paper lips that peek the live native Dark Mode AGY UI underneath.
+  // 4. The Code Space rips apart like real paper along the crossed X claw gashes into 4 jagged flaps.
+  // 5. In-place Gemini 4-point starlight blink-in right on Cat's perch + celebratory vertical hop & star burst.
 
-  const OVERLAY_CLASS = 'ag-gc-teardown-overlay';
-  const ACTIVE_CAT_ATTR = 'data-ag-gc-intro-cat-hidden';
-  const ACTIVE_CRAB_ATTR = 'data-ag-gc-intro-crab-hidden';
+  const OVERLAY_CLASS = 'ag-wc-teardown-overlay';
+  const ACTIVE_CAT_ATTR = 'data-ag-wc-intro-cat-hidden';
+  const ACTIVE_WHALE_ATTR = 'data-ag-wc-intro-whale-hidden';
   const DEFAULT_MAX_FRAME_DT = 0.05;
   const GLYPHS = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ<>/{}[]+*';
 
@@ -59,7 +53,6 @@
     TOTAL: 7.75,
   });
 
-  // 7 large thin white 「极其」 woven across the Gemini code ocean
   const WHITE_JIQI_SLOTS = Object.freeze([
     { x: 0.14, y: 0.18, scale: 1.00 },
     { x: 0.43, y: 0.13, scale: 0.94 },
@@ -70,7 +63,6 @@
     { x: 0.80, y: 0.77, scale: 1.06 },
   ]);
 
-  // 12 subtle deep-purple 「对不起」 (no halo, slightly lighter deep violet, faintly discoverable in the code sea)
   const DEEP_PURPLE_SORRY_SLOTS = Object.freeze([
     { x: 0.07, y: 0.28, scale: 0.96 },
     { x: 0.25, y: 0.16, scale: 1.00 },
@@ -128,7 +120,7 @@
   function measureTargets(doc, W, H) {
     let compRect = null;
     try {
-      const el = doc.querySelector('[data-ag-cs-crab-anchor]') || doc.querySelector('[data-testid="agent-input-box"]');
+      const el = doc.querySelector('[data-testid="agent-input-box"]') || doc.querySelector('[data-ag-cs-crab-anchor]');
       if (el && typeof el.getBoundingClientRect === 'function') {
         const r = el.getBoundingClientRect();
         if (isValidRect(r) && r.width >= 160 && r.bottom > 40 && r.top < H) compRect = r;
@@ -139,26 +131,12 @@
     let cupX = compRect ? clamp(compRect.left + cupR + 28, cupR + 24, W - cupR - 140) : Math.round(W * 0.34);
     let cupY = compRect ? clamp(compRect.top - cupR - 12, cupR + 36, H - cupR - 80) : Math.max(cupR + 40, H - 150);
 
-    let crabX = compRect ? compRect.right - 36 : Math.round(W * 0.72);
-    let crabY = compRect ? compRect.top - 16 : H - 120;
-    let crabScale = clamp(W / 380, 2.6, 3.6);
-    try {
-      const crabEl = doc.querySelector('.ag-cs-crab .ag-cs-crab-sprite') || doc.querySelector('.ag-cs-crab');
-      if (crabEl && typeof crabEl.getBoundingClientRect === 'function') {
-        const cr = crabEl.getBoundingClientRect();
-        if (isValidRect(cr) && cr.right > 0 && cr.left < W && cr.bottom > 0 && cr.top < H) {
-          crabX = cr.left + cr.width * 0.5;
-          crabY = cr.top + cr.height * 0.58;
-          crabScale = clamp(cr.width / 14.5, 2.4, 4.0);
-        }
-      }
-    } catch {}
-
+    const heroRefScale = clamp(W / 380, 2.6, 3.6);
     const catScale = 3.2;
-    let catX = crabX - 78;
-    let catY = (compRect ? compRect.top : crabY + 14) - catScale * 5.5;
+    let catX = compRect ? compRect.right - 110 : Math.round(W * 0.68);
+    let catY = (compRect ? compRect.top : H - 106) - catScale * 5.5;
     try {
-      const catEl = doc.querySelector('.ag-gc-gemini-cat');
+      const catEl = doc.querySelector('.ag-wc-gemini-cat') || doc.querySelector('.ag-gc-gemini-cat');
       if (catEl && typeof catEl.getBoundingClientRect === 'function') {
         const kr = catEl.getBoundingClientRect();
         if (isValidRect(kr) && kr.right > 0 && kr.left < W && kr.bottom > 0 && kr.top < H) {
@@ -168,12 +146,11 @@
       }
     } catch {}
 
-    // Ensure cup stays comfortably left of Cat's perch
     if (cupX > catX - cupR - 86) {
       cupX = Math.max(cupR + 24, catX - cupR - 96);
     }
 
-    return { cupX, cupY, cupR, crabX, crabY, crabScale, catX, catY, catScale };
+    return { cupX, cupY, cupR, heroRefScale, catX, catY, catScale };
   }
 
   function canRunTeardown(win, doc) {
@@ -204,7 +181,6 @@
     return true;
   }
 
-  // Draw Gemini Cat with optional extended 3-claw slashing pose / smug half-lidded eyes!
   function drawTeardownCat(ctx, catMod, cx, cy, p, t, opts = {}) {
     const {
       facing = 1, rot = 0, sx = 1, sy = 1, alpha = 1,
@@ -219,30 +195,40 @@
       const mood = pose === 'hop' ? 'hop' : pose === 'happy' || pose === 'jump' ? 'happy' : pose === 'wave' ? 'wave' : 'idle';
       const armsOverride = pose === 'jump' || pose === 'happy' ? 'up' : pose === 'wave' ? 'wave' : 'idle';
       catMod.drawGeminiCat(ctx, cx, cy, p, t, {
-        mood,
-        facing,
-        rot,
-        squashX: sx,
-        squashY: sy,
-        hopPhase: t * 18,
-        armsOverride,
+        mood, facing, rot, squashX: sx, squashY: sy,
+        hopPhase: t * 18, armsOverride,
         happyEyesOverride: pose === 'happy' || pose === 'jump',
       });
     }
 
-    // Overlay expressive extras (smug eyelids, pushing paw, or extended gleaming 3-claw slash paw!)
     if (pose === 'push' || pose === 'slash' || smug) {
+      let dy = 0;
+      let effSx = sx;
+      let effSy = sy;
+      let extraRot = 0;
+      let eyeShiftX = 0;
+      if (pose === 'hop') {
+        const hopPhase = t * 18;
+        const hop = Math.abs(Math.sin(hopPhase));
+        dy = -hop * p * 3.4;
+        effSx *= 1 - hop * 0.10 + (hop < 0.15 ? 0.15 : 0);
+        effSy *= 1 + hop * 0.12 - (hop < 0.15 ? 0.12 : 0);
+        extraRot = (Math.cos(hopPhase) > 0 ? -0.06 : 0.06) * hop;
+        eyeShiftX = 0.45;
+      } else if (pose === 'happy' || pose === 'jump') {
+        dy = -Math.abs(Math.sin(t * 7.8 + 0.3)) * p * 1.65;
+      }
       ctx.save();
-      ctx.translate(cx, cy);
-      ctx.rotate(rot);
-      ctx.scale(facing * sx, sy);
+      ctx.translate(cx, cy + dy);
+      ctx.rotate(rot + extraRot);
+      ctx.scale(facing * effSx, effSy);
       const r = (gx, gy, gw, gh, col) => {
         ctx.fillStyle = col;
         ctx.fillRect(Math.round(gx * p), Math.round(gy * p), Math.round(gw * p), Math.round(gh * p));
       };
       if (smug && pose !== 'happy' && pose !== 'jump') {
-        r(-3.8, -2.4, 2.1, 0.72, '#3b1c4a');
-        r(1.3, -2.4, 2.1, 0.72, '#3b1c4a');
+        r(-3.8 + eyeShiftX, -2.4, 2.1, 0.72, '#3b1c4a');
+        r(1.3 + eyeShiftX, -2.4, 2.1, 0.72, '#3b1c4a');
       }
       if (pose === 'push') {
         r(4.8, -1.2, 3.6, 2.0, '#fae0f8');
@@ -263,14 +249,18 @@
     const win = (opts && (opts.window || opts.win)) || (typeof window !== 'undefined' ? window : null);
     const doc = (opts && (opts.document || opts.doc)) || (typeof document !== 'undefined' ? document : null);
     const showCat = opts?.showCat !== false;
-    const onStyleSwitchReady = typeof opts?.onStyleSwitchReady === 'function' ? opts.onStyleSwitchReady : () => {};
+    const onThemeSwitchReady = typeof opts?.onThemeSwitchReady === 'function'
+      ? opts.onThemeSwitchReady
+      : typeof opts?.onStyleSwitchReady === 'function'
+      ? opts.onStyleSwitchReady
+      : () => {};
     const onFinish = typeof opts?.onFinish === 'function' ? opts.onFinish : () => {};
-    const catMod = (opts && opts.catMod) || globalThis.__agGcGeminiCat;
+    const catMod = (opts && opts.catMod) || globalThis.__agWcGeminiCat;
     const maxFrameDt = typeof opts?.maxFrameDt === 'number' && opts.maxFrameDt >= 0 ? opts.maxFrameDt : DEFAULT_MAX_FRAME_DT;
     const drawStar = (catMod && typeof catMod.drawGeminiStar === 'function') ? catMod.drawGeminiStar : drawGeminiStarFallback;
 
     if (!canRunTeardown(win, doc)) {
-      try { onStyleSwitchReady(); } catch {}
+      try { onThemeSwitchReady(); } catch {}
       try { onFinish(); } catch {}
       return { cancel() {}, active: false };
     }
@@ -285,11 +275,12 @@
 
     const scopedStyle = doc.createElement('style');
     scopedStyle.textContent =
-      `html[${ACTIVE_CAT_ATTR}="1"] .ag-gc-gemini-cat{visibility:hidden!important;}` +
-      `.ag-gc-td-skip-zone{position:fixed;top:38px;right:14px;width:124px;height:44px;display:flex;align-items:flex-start;justify-content:flex-end;pointer-events:auto;z-index:2;}` +
-      `.ag-gc-td-skip-btn{opacity:0;transform:translateY(-3px);transition:opacity 180ms ease,transform 180ms ease,background-color 150ms ease;pointer-events:auto;cursor:pointer;border:1px solid rgba(185,162,248,0.35);background:rgba(25,22,43,0.88);color:#eee6ff;border-radius:999px;padding:5px 12px;font:600 12px/1.2 system-ui,-apple-system,"Microsoft YaHei",sans-serif;box-shadow:0 4px 14px rgba(10,6,22,0.28);backdrop-filter:blur(8px);}` +
-      `.ag-gc-td-skip-zone:hover .ag-gc-td-skip-btn,.ag-gc-td-skip-btn:focus-visible{opacity:1;transform:translateY(0);}` +
-      `.ag-gc-td-skip-btn:hover{background:#2d2254;border-color:#e8bd55;color:#fce396;}`;
+      `html[${ACTIVE_CAT_ATTR}="1"] .ag-wc-gemini-cat,html[${ACTIVE_CAT_ATTR}="1"] .ag-gc-gemini-cat{visibility:hidden!important;}` +
+      `html[${ACTIVE_WHALE_ATTR}="1"] .ag-wc-deepseek-whale{visibility:hidden!important;}` +
+      `.ag-wc-td-skip-zone{position:fixed;top:38px;right:14px;width:124px;height:44px;display:flex;align-items:flex-start;justify-content:flex-end;pointer-events:auto;z-index:2;}` +
+      `.ag-wc-td-skip-btn{opacity:0;transform:translateY(-3px);transition:opacity 180ms ease,transform 180ms ease,background-color 150ms ease;pointer-events:auto;cursor:pointer;border:1px solid rgba(185,162,248,0.35);background:rgba(25,22,43,0.88);color:#eee6ff;border-radius:999px;padding:5px 12px;font:600 12px/1.2 system-ui,-apple-system,"Microsoft YaHei",sans-serif;box-shadow:0 4px 14px rgba(10,6,22,0.28);backdrop-filter:blur(8px);}` +
+      `.ag-wc-td-skip-zone:hover .ag-wc-td-skip-btn,.ag-wc-td-skip-btn:focus-visible{opacity:1;transform:translateY(0);}` +
+      `.ag-wc-td-skip-btn:hover{background:#2d2254;border-color:#e8bd55;color:#fce396;}`;
     host.appendChild(scopedStyle);
 
     const veilCanvas = doc.createElement('canvas');
@@ -301,9 +292,9 @@
     host.appendChild(fxCanvas);
 
     const skipZone = doc.createElement('div');
-    skipZone.className = 'ag-gc-td-skip-zone';
+    skipZone.className = 'ag-wc-td-skip-zone';
     const skipBtn = doc.createElement('button');
-    skipBtn.className = 'ag-gc-td-skip-btn';
+    skipBtn.className = 'ag-wc-td-skip-btn';
     skipBtn.type = 'button';
     skipBtn.textContent = '跳过动画';
     skipBtn.setAttribute('aria-label', '跳过猫猫拆家动画');
@@ -315,7 +306,7 @@
     const fxCtx = fxCanvas.getContext('2d');
     if (!veilCtx || !fxCtx) {
       try { host.remove(); } catch {}
-      try { onStyleSwitchReady(); } catch {}
+      try { onThemeSwitchReady(); } catch {}
       try { onFinish(); } catch {}
       return { cancel() {}, active: false };
     }
@@ -331,12 +322,11 @@
     let rayProfiles = { tr: [], bl: [], tl: [], br: [] };
     let spillDrops = [];
     let tearShreds = [];
-    let codeBaked = false;
+    let codeBakeStage = 0;
 
     function getSlashGeom() {
       return {
-        cx: W * 0.5,
-        cy: H * 0.5,
+        cx: W * 0.5, cy: H * 0.5,
         s1: { x1: W, y1: 0, x2: 0, y2: H },
         s2: { x1: 0, y1: 0, x2: W, y2: H },
       };
@@ -367,129 +357,138 @@
       }
     }
 
-    function ensureCodeBaked() {
-      if (codeBaked) return;
-      codeBaked = true;
+    function bakeCodeStage(stage) {
       const pw = Math.round(W * DPR), ph = Math.round(H * DPR);
-      codeSpaceBuf.width = pw; codeSpaceBuf.height = ph;
-      slashedCodeBuf.width = pw; slashedCodeBuf.height = ph;
+      if (stage === 0 && codeBakeStage < 1) {
+        codeBakeStage = 1;
+        codeSpaceBuf.width = pw; codeSpaceBuf.height = ph;
+        if (codeSpaceCtx) {
+          const c = codeSpaceCtx;
+          c.save();
+          c.setTransform(1, 0, 0, 1, 0, 0);
+          c.scale(DPR, DPR);
 
-      if (codeSpaceCtx) {
-        const c = codeSpaceCtx;
-        c.save();
-        c.setTransform(1, 0, 0, 1, 0, 0);
-        c.scale(DPR, DPR);
+          const bg = c.createLinearGradient(0, 0, W, H);
+          bg.addColorStop(0.00, '#30245c');
+          bg.addColorStop(0.38, '#231d44');
+          bg.addColorStop(0.72, '#1a1632');
+          bg.addColorStop(1.00, '#2b2254');
+          c.fillStyle = bg;
+          c.fillRect(0, 0, W, H);
 
-        // Rich theme-purple & deep-purple backdrop (Gemini anime reference palette)
-        const bg = c.createLinearGradient(0, 0, W, H);
-        bg.addColorStop(0.00, '#30245c');
-        bg.addColorStop(0.38, '#231d44');
-        bg.addColorStop(0.72, '#1a1632');
-        bg.addColorStop(1.00, '#2b2254');
-        c.fillStyle = bg;
-        c.fillRect(0, 0, W, H);
+          const g1 = c.createRadialGradient(W * 0.30, H * 0.66, 16, W * 0.32, H * 0.62, W * 0.52);
+          g1.addColorStop(0, 'rgba(157, 141, 242, 0.44)');
+          g1.addColorStop(0.55, 'rgba(121, 88, 190, 0.20)');
+          g1.addColorStop(1, 'rgba(25, 22, 43, 0)');
+          c.fillStyle = g1; c.fillRect(0, 0, W, H);
 
-        const g1 = c.createRadialGradient(W * 0.30, H * 0.66, 16, W * 0.32, H * 0.62, W * 0.52);
-        g1.addColorStop(0, 'rgba(157, 141, 242, 0.44)');
-        g1.addColorStop(0.55, 'rgba(121, 88, 190, 0.20)');
-        g1.addColorStop(1, 'rgba(25, 22, 43, 0)');
-        c.fillStyle = g1; c.fillRect(0, 0, W, H);
+          const g2 = c.createRadialGradient(W * 0.72, H * 0.32, 12, W * 0.72, H * 0.32, W * 0.44);
+          g2.addColorStop(0, 'rgba(142, 205, 248, 0.24)');
+          g2.addColorStop(0.45, 'rgba(196, 148, 245, 0.22)');
+          g2.addColorStop(1, 'rgba(25, 22, 43, 0)');
+          c.fillStyle = g2; c.fillRect(0, 0, W, H);
 
-        const g2 = c.createRadialGradient(W * 0.72, H * 0.32, 12, W * 0.72, H * 0.32, W * 0.44);
-        g2.addColorStop(0, 'rgba(142, 205, 248, 0.24)');
-        g2.addColorStop(0.45, 'rgba(196, 148, 245, 0.22)');
-        g2.addColorStop(1, 'rgba(25, 22, 43, 0)');
-        c.fillStyle = g2; c.fillRect(0, 0, W, H);
-
-        // Layer 1: Dense background code matrix (measure actual glyph advance so right edge never clips)
-        const ch = W > 1100 ? 14.0 : 11.5;
-        const fs1 = W > 1100 ? 11 : 9.5;
-        c.textBaseline = 'top';
-        c.font = `600 ${fs1}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
-        let charW = fs1 * 0.52;
-        if (typeof c.measureText === 'function') {
-          try {
-            const mw = c.measureText('0a1b2c3d4e').width / 10;
-            if (Number.isFinite(mw) && mw >= 3) charW = Math.min(charW, mw * 0.92);
-          } catch {}
-        }
-        const cols1 = Math.ceil((W + 24) / charW) + 6;
-        for (let row = 0, y = 2; y < H + ch; row++, y += ch) {
-          let line = '';
-          for (let col = 0; col < cols1; col++) {
-            const h = hash2(col * 1.47 + 0.5, row * 2.51 + 0.9);
-            line += h > 0.14 ? GLYPHS[Math.floor(h * GLYPHS.length)] : ' ';
+          const ch = W > 1100 ? 14.0 : 11.5;
+          const fs1 = W > 1100 ? 11 : 9.5;
+          c.textBaseline = 'top';
+          c.font = `600 ${fs1}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
+          let charW = fs1 * 0.52;
+          if (typeof c.measureText === 'function') {
+            try {
+              const mw = c.measureText('0a1b2c3d4e').width / 10;
+              if (Number.isFinite(mw) && mw >= 3) charW = Math.min(charW, mw * 0.92);
+            } catch {}
           }
-          c.fillStyle = row % 4 === 0 ? 'rgba(121, 88, 190, 0.42)' : 'rgba(157, 141, 242, 0.34)';
-          c.fillText(line, 2, y);
-        }
+          const cols1 = Math.ceil((W + 24) / charW) + 6;
+          for (let row = 0, y = 2; y < H + ch; row++, y += ch) {
+            let line = '';
+            for (let col = 0; col < cols1; col++) {
+              const h = hash2(col * 1.47 + 0.5, row * 2.51 + 0.9);
+              line += h > 0.14 ? GLYPHS[Math.floor(h * GLYPHS.length)] : ' ';
+            }
+            c.fillStyle = row % 4 === 0 ? 'rgba(121, 88, 190, 0.42)' : 'rgba(157, 141, 242, 0.34)';
+            c.fillText(line, 2, y);
+          }
 
-        // Layer 2: Highlighted code clusters (theme purple + deep purple + sparse gold + light sky blue)
-        const clusterCount = clamp(Math.floor((W * H) / 1400), 150, 320);
-        const fs2 = W > 1100 ? 13 : 11.5;
-        c.font = `700 ${fs2}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
-        for (let i = 0; i < clusterCount; i++) {
-          const x = hash(i * 19.3 + 2) * (W - 26);
-          const y = hash(i * 43.7 + 7) * (H - 16);
-          const len = 3 + Math.floor(hash(i * 67.1) * 8);
-          let seg = '';
-          for (let k = 0; k < len; k++) seg += GLYPHS[Math.floor(hash2(i * 1.7 + k, k * 5.3) * GLYPHS.length)];
-          const roll = hash(i * 89.3);
-          if (roll > 0.93) c.fillStyle = 'rgba(142, 205, 248, 0.88)';
-          else if (roll > 0.83) c.fillStyle = 'rgba(232, 189, 85, 0.88)';
-          else if (roll > 0.65) c.fillStyle = 'rgba(121, 88, 190, 0.78)';
-          else if (roll > 0.30) c.fillStyle = 'rgba(166, 141, 243, 0.86)';
-          else c.fillStyle = 'rgba(211, 152, 244, 0.82)';
-          c.fillText(seg, x, y);
-        }
+          const clusterCount = clamp(Math.floor((W * H) / 1400), 150, 320);
+          const fs2 = W > 1100 ? 13 : 11.5;
+          c.font = `700 ${fs2}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
+          for (let i = 0; i < clusterCount; i++) {
+            const x = hash(i * 19.3 + 2) * (W - 26);
+            const y = hash(i * 43.7 + 7) * (H - 16);
+            const len = 3 + Math.floor(hash(i * 67.1) * 8);
+            let seg = '';
+            for (let k = 0; k < len; k++) seg += GLYPHS[Math.floor(hash2(i * 1.7 + k, k * 5.3) * GLYPHS.length)];
+            const roll = hash(i * 89.3);
+            if (roll > 0.93) c.fillStyle = 'rgba(142, 205, 248, 0.88)';
+            else if (roll > 0.83) c.fillStyle = 'rgba(232, 189, 85, 0.88)';
+            else if (roll > 0.65) c.fillStyle = 'rgba(121, 88, 190, 0.78)';
+            else if (roll > 0.30) c.fillStyle = 'rgba(166, 141, 243, 0.86)';
+            else c.fillStyle = 'rgba(211, 152, 244, 0.82)';
+            c.fillText(seg, x, y);
+          }
 
-        // Hidden Easter Egg A: 12 subtle deep-purple 「对不起」 (no halo, slightly lighter deep violet)
-        const sorryBase = clamp(Math.round(Math.min(W, H) * 0.036), 16, 22);
-        for (let i = 0; i < DEEP_PURPLE_SORRY_SLOTS.length; i++) {
-          const slot = DEEP_PURPLE_SORRY_SLOTS[i];
-          const sx = Math.round(slot.x * W), sy = Math.round(slot.y * H);
-          c.save();
-          c.font = `600 ${Math.round(sorryBase * slot.scale)}px "Microsoft YaHei", "PingFang SC", system-ui, sans-serif`;
-          c.fillStyle = 'rgba(112, 78, 186, 0.78)';
-          c.fillText('对不起', sx, sy);
+          const sorryBase = clamp(Math.round(Math.min(W, H) * 0.036), 16, 22);
+          for (let i = 0; i < DEEP_PURPLE_SORRY_SLOTS.length; i++) {
+            const slot = DEEP_PURPLE_SORRY_SLOTS[i];
+            const sx = Math.round(slot.x * W), sy = Math.round(slot.y * H);
+            c.save();
+            c.font = `600 ${Math.round(sorryBase * slot.scale)}px "Microsoft YaHei", "PingFang SC", system-ui, sans-serif`;
+            c.fillStyle = 'rgba(112, 78, 186, 0.78)';
+            c.fillText('对不起', sx, sy);
+            c.restore();
+          }
+
+          const jiqiBase = clamp(Math.round(Math.min(W, H) * 0.044), 19, 28);
+          for (let i = 0; i < WHITE_JIQI_SLOTS.length; i++) {
+            const slot = WHITE_JIQI_SLOTS[i];
+            const sx = Math.round(slot.x * W), sy = Math.round(slot.y * H);
+            c.save();
+            c.font = `300 ${Math.round(jiqiBase * slot.scale)}px "Microsoft YaHei", "PingFang SC", system-ui, sans-serif`;
+            c.fillStyle = 'rgba(255, 255, 255, 0.92)';
+            c.fillText('极其', sx, sy);
+            c.restore();
+          }
+
+          for (let i = 0; i < 20; i++) {
+            const sx = 24 + hash(i * 127.3) * (W - 48);
+            const sy = 20 + hash(i * 211.7) * (H - 40);
+            const col = i % 3 === 0 ? PAL.goldBright : i % 3 === 1 ? PAL.iceBlue : PAL.lilacTip;
+            drawStar(c, sx, sy, 1.7 + hash(i * 31.1) * 1.1, col, 0.56);
+          }
+          c.fillStyle = 'rgba(235, 226, 255, 0.04)';
+          for (let i = 0; i < 420; i++) c.fillRect(hash(i * 13.9) * W, hash(i * 29.1) * H, 2, 1);
           c.restore();
         }
-
-        // Hidden Easter Egg B: 7 large thin-weight white 「极其」 woven cleanly into the code sea!
-        const jiqiBase = clamp(Math.round(Math.min(W, H) * 0.044), 19, 28);
-        for (let i = 0; i < WHITE_JIQI_SLOTS.length; i++) {
-          const slot = WHITE_JIQI_SLOTS[i];
-          const sx = Math.round(slot.x * W), sy = Math.round(slot.y * H);
-          c.save();
-          c.font = `300 ${Math.round(jiqiBase * slot.scale)}px "Microsoft YaHei", "PingFang SC", system-ui, sans-serif`;
-          c.fillStyle = 'rgba(255, 255, 255, 0.92)';
-          c.fillText('极其', sx, sy);
-          c.restore();
-        }
-
-        // Subtle embedded 4-point Gemini stars & paper grain
-        for (let i = 0; i < 20; i++) {
-          const sx = 24 + hash(i * 127.3) * (W - 48);
-          const sy = 20 + hash(i * 211.7) * (H - 40);
-          const col = i % 3 === 0 ? PAL.goldBright : i % 3 === 1 ? PAL.iceBlue : PAL.lilacTip;
-          drawStar(c, sx, sy, 1.7 + hash(i * 31.1) * 1.1, col, 0.56);
-        }
-        c.fillStyle = 'rgba(235, 226, 255, 0.04)';
-        for (let i = 0; i < 420; i++) c.fillRect(hash(i * 13.9) * W, hash(i * 29.1) * H, 2, 1);
-        c.restore();
+        return;
       }
 
-      if (slashedCodeCtx) {
-        const sc = slashedCodeCtx;
-        sc.save();
-        sc.setTransform(1, 0, 0, 1, 0, 0);
-        sc.scale(DPR, DPR);
-        sc.drawImage(codeSpaceBuf, 0, 0, W, H);
-        const { s1, s2 } = getSlashGeom();
-        drawOuterScratchMarksOnly(sc, s1.x1, s1.y1, s1.x2, s1.y2, 11);
-        drawOuterScratchMarksOnly(sc, s2.x1, s2.y1, s2.x2, s2.y2, 91);
-        sc.restore();
+      if (stage === 1 && codeBakeStage < 2) {
+        if (codeBakeStage < 1) bakeCodeStage(0);
+        codeBakeStage = 2;
+        slashedCodeBuf.width = pw; slashedCodeBuf.height = ph;
+        if (slashedCodeCtx) {
+          const sc = slashedCodeCtx;
+          sc.save();
+          sc.setTransform(1, 0, 0, 1, 0, 0);
+          sc.scale(DPR, DPR);
+          sc.drawImage(codeSpaceBuf, 0, 0, W, H);
+          const { s1, s2 } = getSlashGeom();
+          drawOuterScratchMarksOnly(sc, s1.x1, s1.y1, s1.x2, s1.y2, 11);
+          drawOuterScratchMarksOnly(sc, s2.x1, s2.y1, s2.x2, s2.y2, 91);
+          sc.restore();
+        }
       }
+    }
+
+    function prebakeNextCodeStage() {
+      if (codeBakeStage === 0) bakeCodeStage(0);
+      else if (codeBakeStage === 1) bakeCodeStage(1);
+    }
+
+    function ensureCodeBaked() {
+      if (codeBakeStage < 1) bakeCodeStage(0);
+      if (codeBakeStage < 2) bakeCodeStage(1);
     }
 
     function initGeometry() {
@@ -541,7 +540,7 @@
         });
       }
 
-      codeBaked = false;
+      codeBakeStage = 0;
       targets = measureTargets(doc, W, H);
     }
 
@@ -667,7 +666,6 @@
       c.beginPath(); c.ellipse(mouthX, 0, ripR2 * Math.max(0.25, cosP), ripR2, 0, 0, Math.PI * 2); c.stroke();
       c.globalAlpha = alpha * enterAlpha;
 
-      // Classic glowing code glyphs inside the cup liquid!
       c.fillStyle = PAL.iceBlue;
       c.font = '700 10.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
       c.fillText('01', mouthX - 10 * cosP, -4);
@@ -704,8 +702,6 @@
       return pts;
     }
 
-    // Draw a realistic 3D tension outward-curled paper lip along a torn edge polyline.
-    // `normals` is an array of unit vectors pointing AWAY from the torn void (back onto the intact paper face).
     function drawTensionCurlRibbon(c, pts, normals, widths, alpha) {
       const n = pts.length;
       if (n < 2 || alpha <= 0.02) return;
@@ -736,26 +732,21 @@
       const coreEnd = offsetPts(0.60);
 
       c.save();
-
-      // 1. Soft cast shadow thrown by the curled paper lip onto the dark-purple front sheet
       c.globalAlpha = alpha * 0.54;
       c.fillStyle = '#070316';
       traceBand(pts, shadowLip);
       c.fill();
 
-      // 2. Pale lavender-ivory paper underside (rolled outward back over the sheet)
       c.globalAlpha = alpha * 0.96;
       c.fillStyle = '#cfc1f2';
       traceBand(pts, outerLip);
       c.fill();
 
-      // 3. Deep inner fold-crease shadow hugging the torn edge
       c.globalAlpha = alpha * 0.68;
       c.fillStyle = '#47337c';
       traceBand(pts, creaseEnd);
       c.fill();
 
-      // 4. Cylindrical specular highlight ridge along the curved roll
       c.globalAlpha = alpha * 0.86;
       c.fillStyle = '#f8f2ff';
       traceBand(hiStart, hiEnd);
@@ -766,7 +757,6 @@
       traceBand(coreStart, coreEnd);
       c.fill();
 
-      // 5. Subtle diagonal paper-tension stress wrinkles across the curled roll
       c.globalAlpha = alpha * 0.30;
       c.strokeStyle = '#6f59aa';
       c.lineWidth = 0.95;
@@ -779,7 +769,6 @@
       }
       c.stroke();
 
-      // 6. Crisp outer rolled rim (ragged pale paper lip + subtle underside edge shadow)
       c.lineJoin = 'round';
       c.lineCap = 'round';
       c.globalAlpha = alpha * 0.42;
@@ -797,11 +786,9 @@
       c.moveTo(outerLip[0].x, outerLip[0].y);
       for (let i = 1; i < n; i++) c.lineTo(outerLip[i].x, outerLip[i].y);
       c.stroke();
-
       c.restore();
     }
 
-    // Carve a 3-claw jagged rip set directly out of veilCtx (via destination-out!) so REAL native AGY DOM peeks through!
     function carveTripleClawRips(vCtx, fCtx, x1, y1, x2, y2, progress, seedBase) {
       if (progress <= 0.01) return null;
       const dx = x2 - x1, dy = y2 - y1;
@@ -850,7 +837,6 @@
           lowerWidths.push(Math.max(0, maxCurl * Math.pow(env, 0.82) * rippleB));
         }
 
-        // Punch transparent hole in veilCanvas -> real native AGY UI shows through!
         vCtx.save();
         vCtx.globalCompositeOperation = 'destination-out';
         vCtx.fillStyle = '#000000';
@@ -862,12 +848,10 @@
         vCtx.fill();
         vCtx.restore();
 
-        // Draw outward-curled paper tension lips rolled back along both sides of each claw rip!
         const curlAlpha = clamp(lp * 1.4, 0, 1);
         drawTensionCurlRibbon(fCtx, upper, upperNorms, upperWidths, curlAlpha * (k === 1 ? 0.96 : 0.84));
         drawTensionCurlRibbon(fCtx, lower, lowerNorms, lowerWidths, curlAlpha * (k === 1 ? 0.96 : 0.84));
 
-        // Draw crisp torn-paper pulp rim + stretching fibers + claw glint onto fxCanvas!
         fCtx.save();
         fCtx.strokeStyle = PAL.pulpEdge;
         fCtx.lineWidth = 1.6;
@@ -962,7 +946,6 @@
         vCtx.fill();
         vCtx.restore();
 
-        // Build unified V-edge polyline & inward-facing normals (rolling paper back onto flap under tearing tension)
         const vPts = [];
         for (let i = RAY_SEGS; i >= 0; i--) vPts.push(fl.rimA[i]);
         for (let i = 1; i <= RAY_SEGS; i++) vPts.push(fl.rimB[i]);
@@ -981,22 +964,17 @@
 
         for (let i = 0; i < vCount; i++) {
           let nn;
-          if (i === 0) {
-            nn = segInwardNorm(vPts[0], vPts[1]);
-          } else if (i === vCount - 1) {
-            nn = segInwardNorm(vPts[vCount - 2], vPts[vCount - 1]);
-          } else if (i === apexIdx) {
+          if (i === 0) nn = segInwardNorm(vPts[0], vPts[1]);
+          else if (i === vCount - 1) nn = segInwardNorm(vPts[vCount - 2], vPts[vCount - 1]);
+          else if (i === apexIdx) {
             const nL = segInwardNorm(vPts[apexIdx - 1], vPts[apexIdx]);
             const nR = segInwardNorm(vPts[apexIdx], vPts[apexIdx + 1]);
             const bx = nL.x + nR.x, by = nL.y + nR.y;
             const bl = Math.hypot(bx, by) || 1;
             nn = { x: bx / bl, y: by / bl };
-          } else {
-            nn = segInwardNorm(vPts[i - 1], vPts[i + 1]);
-          }
+          } else nn = segInwardNorm(vPts[i - 1], vPts[i + 1]);
           vNorms[i] = nn;
 
-          // Distance from apex normalized to [0..1]: highest tearing curl near the V-apex & mid-edge!
           const distFromApex = Math.abs(i - apexIdx) / RAY_SEGS;
           const apexBoost = i === apexIdx ? 1.24 : 1.0;
           const profileEnv = (1 - distFromApex * 0.72) * (0.84 + 0.24 * Math.sin(distFromApex * Math.PI * 3.5 + fl.seed));
@@ -1014,8 +992,6 @@
         sheen.addColorStop(0.75, 'rgba(15, 10, 28, 0.22)');
         sheen.addColorStop(1.00, 'rgba(0, 0, 0, 0)');
         vCtx.fillStyle = sheen; vCtx.fillRect(0, 0, W, H);
-
-        // Tension outward-curled paper lip folded smoothly onto the dark-purple flap face!
         drawTensionCurlRibbon(vCtx, vPts, vNorms, vWidths, clamp(1 - p * 0.22, 0.5, 0.98));
         vCtx.restore();
 
@@ -1059,6 +1035,7 @@
     }
 
     let switched = false;
+    let whaleHiddenByTeardown = false;
     let codeFullFrames = 0;
     let remeasuredAfterSwitch = 0;
     let finished = false;
@@ -1085,15 +1062,17 @@
       if (sx !== 0 || sy !== 0) {
         if (!bodyShaking) { prevBodyTransform = doc.body.style.transform || ''; bodyShaking = true; }
         doc.body.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0)`;
-      } else {
-        clearBodyShake();
-      }
+      } else clearBodyShake();
     }
 
-    function triggerStyleSwitchOnce() {
+    function triggerThemeSwitchOnce() {
       if (switched) return;
       switched = true;
-      try { onStyleSwitchReady(); } catch {}
+      if (!finished) {
+        whaleHiddenByTeardown = true;
+        try { doc.documentElement.setAttribute(ACTIVE_WHALE_ATTR, '1'); } catch {}
+      }
+      try { onThemeSwitchReady(); } catch {}
       try { targets = measureTargets(doc, W, H); } catch {}
     }
 
@@ -1116,11 +1095,11 @@
       try { doc.removeEventListener('keydown', onKeyDown, true); } catch {}
       try { doc.removeEventListener('visibilitychange', onVisChange); } catch {}
       try { skipBtn.removeEventListener('click', onSkipClick); } catch {}
-      triggerStyleSwitchOnce();
+      triggerThemeSwitchOnce();
       try { doc.documentElement.removeAttribute(ACTIVE_CAT_ATTR); } catch {}
-      try { doc.documentElement.removeAttribute(ACTIVE_CRAB_ATTR); } catch {}
+      try { doc.documentElement.removeAttribute(ACTIVE_WHALE_ATTR); } catch {}
       try { host.remove(); } catch {}
-      try { onFinish(); } catch {}
+      try { onFinish({ whaleWasHidden: whaleHiddenByTeardown }); } catch {}
     }
 
     try { win.addEventListener('resize', onResize); } catch {}
@@ -1142,8 +1121,7 @@
       }
       const t = animT;
 
-      // Bake code ocean during Act 1 (after frame 2) so frame 1 has zero stutter!
-      if (!codeBaked && t >= 0.08) ensureCodeBaked();
+      if (codeBakeStage < 2 && t >= 0.08) prebakeNextCodeStage();
       applyBodyShake(t);
 
       veilCtx.save();
@@ -1158,7 +1136,6 @@
 
       let fullOpaqueCodeFrame = false;
 
-      // ── ACTS 1 & 2: Cup Drop -> Cat Runs & Shoves -> Liquid Code Flood ─────
       if (t < TIMING.CODE_FULL) {
         const cupEnterP = clamp((t - TIMING.CUP_DROP_START) / (TIMING.CUP_DROP_END - TIMING.CUP_DROP_START), 0, 1);
         let tipAngle = 0;
@@ -1170,7 +1147,6 @@
         const cupAlpha = clamp(1 - (t - 2.75) / 0.45, 0, 1);
         const cupPos = drawTopDownTippingCup(fxCtx, targets.cupX, targets.cupY, targets.cupR, tipAngle, cupEnterP, t, cupAlpha);
 
-        // Cat runs over to right side of cup, taps, then shoves it!
         const catAlpha = t < 2.65 ? 1 : clamp(1 - (t - 2.65) / 0.45, 0, 1);
         const standX = targets.cupX + targets.cupR + 28;
         if (t < TIMING.CAT_RUN_START) {
@@ -1202,7 +1178,6 @@
           });
         }
 
-        // Liquid Gemini Code Ocean spilling out from the tilted oval cup mouth!
         if (t >= TIMING.SPILL_START) {
           ensureCodeBaked();
           const fp = clamp((t - TIMING.SPILL_START) / (TIMING.CODE_FULL - TIMING.SPILL_START), 0, 1);
@@ -1260,14 +1235,10 @@
             fxCtx.restore();
           }
         }
-      }
-
-      // ── ACT 3: Full Code Space -> Hero-Scale Cat 3+3 Crossed Claw Rips ─────
-      else if (t < TIMING.TEAR_START) {
+      } else if (t < TIMING.TEAR_START) {
         ensureCodeBaked();
         veilCtx.drawImage(codeSpaceBuf, 0, 0, W, H);
 
-        // Hold solid opaque code veil until style switch has committed (at least 1 solid frame)!
         if (!switched) {
           fullOpaqueCodeFrame = true;
         } else {
@@ -1287,8 +1258,7 @@
             );
           }
 
-          // Hero-scale close-up Cat (exact scale of Act 1 knocking Clawd!) moving right along each slash!
-          const bigScale = clamp(targets.crabScale * 1.48, 4.0, 5.6);
+          const bigScale = clamp(targets.heroRefScale * 1.48, 4.0, 5.6);
           if (t >= TIMING.SLASH1_START - 0.04 && t < TIMING.SLASH1_END + 0.02) {
             const sp = clamp((t - (TIMING.SLASH1_START - 0.04)) / 0.72, 0, 1);
             const fade = sp < 0.12 ? sp / 0.12 : sp > 0.84 ? (1 - sp) / 0.16 : 1;
@@ -1309,16 +1279,12 @@
             });
           }
         }
-      }
-
-      // ── ACTS 4 & 5: X-Slash Paper Tear + In-Place Starlight Blink-Hop ──────
-      else {
+      } else {
         ensureCodeBaked();
         if (t < TIMING.TEAR_END) {
           drawXSlashPaperTear(veilCtx, fxCtx, clamp((t - TIMING.TEAR_START) / (TIMING.TEAR_END - TIMING.TEAR_START), 0, 1));
         }
 
-        // Act 5: In-place Gemini starlight blink-in + lively vertical celebratory hop (zero horizontal path!)
         if (showCat && t >= TIMING.BLINK_START) {
           const bt = t - TIMING.BLINK_START;
           const cx = targets.catX, cy = targets.catY;
@@ -1395,10 +1361,9 @@
       veilCtx.restore();
       fxCtx.restore();
 
-      // Switch underlying page style to native AGY ONLY AFTER 1 solid opaque code-ocean frame has painted & committed!
       if (!switched) {
         if (codeFullFrames >= 1) {
-          triggerStyleSwitchOnce();
+          triggerThemeSwitchOnce();
         } else if (fullOpaqueCodeFrame) {
           codeFullFrames += 1;
         }
@@ -1420,7 +1385,7 @@
   return {
     OVERLAY_CLASS,
     ACTIVE_CAT_ATTR,
-    ACTIVE_CRAB_ATTR,
+    ACTIVE_WHALE_ATTR,
     DEFAULT_MAX_FRAME_DT,
     PAL,
     TIMING,
